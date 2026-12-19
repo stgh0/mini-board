@@ -26,6 +26,15 @@ npm run dev
 
 Open the local address printed by Vite, normally [localhost:5173](http://localhost:5173). Write an equation, choose **Select**, circle the strokes and choose **Read equation**. Check the transcription before using it.
 
+## Phase 1 board controls
+
+The right toolbar keeps **Erase**, **Select**, **Pan** and **Undo** one tap away. Tap a category to open its settings. Tap it again or press Escape to close.
+
+- **Pen** switches to writing and offers five ink colors.
+- **Zoom** changes magnification. Tap the percentage to reset zoom and pan.
+- **Board** switches between white, green and black, toggles the grid or clears the current slide. The background applies to all slides in the current session. Existing strokes and typed equations adjust for contrast.
+- **Slides** moves between slides, adds a slide and offers sample export when handwriting samples are available.
+
 ## Project layout
 
 - `classroom-board/src/App.jsx` contains the canvas, selection tools, slides and math controls.

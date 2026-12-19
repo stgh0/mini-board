@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <title>Classroom board</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23033f35'/%3E%3Cpath d='M4 5h16v11H4zM9 20l3-4 3 4' stroke='white' stroke-width='1.6' fill='none'/%3E%3C/svg%3E" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <style>
     html, body { margin: 0; height: 100%; background: #fff; overscroll-behavior: none; }
@@ -16,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/mathjs@11.11.0/lib/browser/math.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/nerdamer@1.1.13/all.min.js"></script>
   <script>
-    if (window.MathJax && MathJax.startup) {
+    if (window.MathJax?.startup?.promise) {
       MathJax.startup.promise.then(function () {
         document.head.appendChild(MathJax.svgStylesheet());
       });

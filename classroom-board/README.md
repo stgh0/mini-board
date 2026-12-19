@@ -20,7 +20,7 @@ phone (same Wi-Fi) to try it with a finger or stylus.
 | Typed equations, Plot graph, Solve | internet (loads MathJax, math.js, nerdamer from a CDN) |
 | Read equation | your own model (`ml/server.py`), see below |
 | Show steps, Read again | only work on the hosted claude.ai version of the board |
-| Export samples | nothing (downloads `board-samples.json`) |
+| Slides → Export samples | nothing (downloads `board-samples.json` when samples are available) |
 
 The hosted version on claude.ai reads handwriting with Claude. In this local
 project there is no Claude, so **Read equation needs your own model** until you
@@ -33,7 +33,7 @@ train one.
 3. Set `FULL_DATA = True` and run all cells. It downloads MathWriting
    (2.9 GB, licence CC BY-NC-SA 4.0, non-commercial) and trains for hours.
    A checkpoint is saved after every epoch.
-4. Optionally use the board's **Export** button to save your confirmed
+4. Optionally use **Slides → Export samples** to save your collected
    handwriting as `board-samples.json`, then set `UPLOAD_OWN_SAMPLES = True`
    in the notebook.
 5. Download the checkpoint as `ink_ctc.pt`. Put it with `ml/inkmodel.py` and

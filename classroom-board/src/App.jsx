@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import BoardTools from "./BoardTools";
+import { boards, inkColor } from "./boardThemes";
 
 // Is point p inside the loop drawn by the teacher?
 function inside(p, loop) {
@@ -22,11 +24,11 @@ function drawLine(ctx, points, color, width = 3) {
 }
 
 // Light grid over the visible part of the board (x0,y0 to x1,y1)
-function drawGrid(ctx, x0, y0, x1, y1, scale) {
-  const step = 30; // thin line every 30, darker every 150
+function drawGrid(ctx, x0, y0, x1, y1, scale, board) {
+  const step = 38;
   ctx.lineWidth = 1 / scale;
   const line = (ax, ay, bx, by, i) => {
-    ctx.strokeStyle = i % 5 === 0 ? "#cfd6e0" : "#e8ecf1";
+    ctx.strokeStyle = i % 5 === 0 ? board.major : board.grid;
     ctx.beginPath();
     ctx.moveTo(ax, ay);
     ctx.lineTo(bx, by);
@@ -61,7 +63,10 @@ function Typeset({ latex, size }) {
   useEffect(() => {
     let cancelled = false;
     const mj = window.MathJax;
-    if (!mj || !mj.startup) return;
+    if (!mj?.startup?.promise) {
+      ref.current.textContent = latex;
+      return;
+    }
     mj.startup.promise.then(() => {
       if (cancelled || !ref.current) return;
       ref.current.textContent = "";
@@ -73,7 +78,7 @@ function Typeset({ latex, size }) {
     });
     return () => { cancelled = true; };
   }, [latex]);
-  return <span ref={ref} style={{ fontSize: size, color: "#111" }} />;
+  return <span ref={ref} style={{ fontSize: size }} />;
 }
 
 // Several lines of working, typed neatly one under the other
@@ -287,7 +292,8 @@ function Plot({ latex, onClose }) {
   );
   return (
     <div style={{ position: "absolute", left: pos.x, top: pos.y, zIndex: 5,
-      width: "min(460px, calc(100% - 20px))", boxSizing: "border-box",
+      width: "min(460px, calc(100% - var(--rail-space) - 10px))", boxSizing: "border-box",
+      maxHeight: "calc(100% - 80px)", overflow: "auto",
       padding: 12, background: "#fff", color: "#111", borderRadius: 8,
       border: "1px solid #1d5fd1", boxShadow: "0 4px 16px rgba(0,0,0,0.18)",
       display: "flex", flexDirection: "column", gap: 8 }}>
@@ -475,7 +481,9 @@ export default function App() {
   const [selectedEq, setSelectedEq] = useState(null); // typed equation picked with Select
   const [plot, setPlot] = useState(null); // equation being graphed
   const [solved, setSolved] = useState(null); // answer for the selection
-  const [penColor, setPenColor] = useState("#111");
+  const [pen, setPen] = useState("Black");
+  const [theme, setTheme] = useState("White");
+  const board = boards[theme];
   const [learned, setLearned] = useState(() => loadCorrections().length);
   const [sampleCount, setSampleCount] = useState(() => loadSamples().length);
   const [canSave, setCanSave] = useState(false); // can this page offer a file download?
@@ -507,15 +515,15 @@ export default function App() {
     if (showGrid) {
       drawGrid(ctx, -view.x / view.scale, -view.y / view.scale,
         (canvas.clientWidth - view.x) / view.scale,
-        (canvas.clientHeight - view.y) / view.scale, view.scale);
+        (canvas.clientHeight - view.y) / view.scale, view.scale, board);
     }
     strokes.forEach((s) => {
       if (selected.includes(s))
-        drawLine(ctx, s, "rgba(29,95,209,0.25)", 11); // soft blue halo
-      drawLine(ctx, s, s.color || "#111");
+        drawLine(ctx, s, theme === "White" ? "#1d5fd140" : "#69bcff80", 11);
+      drawLine(ctx, s, inkColor(board, s.pen));
     });
     if (current.current) {
-      if (mode === "write") drawLine(ctx, current.current, penColor);
+      if (mode === "write") drawLine(ctx, current.current, inkColor(board, pen));
       else drawLine(ctx, current.current, "#e07b00", 2);
     }
   }
@@ -615,7 +623,7 @@ export default function App() {
     const line = current.current;
     current.current = null;
     if (mode === "write") {
-      line.color = penColor;
+      line.pen = pen;
       setItems([...items, line]);
     } else {
       // A stroke is selected if most of it lies inside the loop
@@ -842,41 +850,14 @@ export default function App() {
   );
 
   return (
-    <div style={{ position: "fixed", inset: 0, display: "flex",
-      flexDirection: "column", background: "#fff", color: "#111" }}>
-      <div style={{ display: "flex", gap: 8, padding: 10, flexWrap: "wrap",
-        borderBottom: "1px solid #ddd" }}>
-        {button("Write", () => changeMode("write"), mode === "write")}
-        {[["#111", "Black"], ["#1d5fd1", "Blue"], ["#d1241d", "Red"],
-          ["#1d8a3a", "Green"], ["#7a3fd1", "Purple"]].map(([c, name]) => (
-          <button key={c} aria-label={name + " pen"}
-            onClick={() => { setPenColor(c); changeMode("write"); }}
-            style={{ width: 34, height: 34, borderRadius: 17, background: c,
-              border: "3px solid #fff", cursor: "pointer",
-              boxShadow: penColor === c ? "0 0 0 2px " + c : "none" }} />
-        ))}
-        {button("Erase", () => changeMode("erase"), mode === "erase")}
-        {button("Select", () => changeMode("select"), mode === "select")}
-        {button("Pan", () => changeMode("pan"), mode === "pan")}
-        {button("Undo", undo)}
-        {button("Clear", () => { setItems([]); deselect(); })}
-        {button("Grid", () => setShowGrid(!showGrid), showGrid)}
-        {button("−", () => zoom(1 / 1.25))}
-        {button(`${Math.round(view.scale * 100)}%`,
-          () => setView({ scale: 1, x: 0, y: 0 }))}
-        {button("+", () => zoom(1.25))}
-        {sampleCount > 0 && (canSave || !window.claude) &&
-          button("Export " + sampleCount, exportSamples)}
-        <span style={{ marginLeft: "auto", display: "flex", gap: 8,
-          alignItems: "center" }}>
-          {button("◀", () => goTo(slide - 1))}
-          <span style={{ minWidth: 56, textAlign: "center", fontSize: 16 }}>
-            {slide + 1} / {slides.length}
-          </span>
-          {button("▶", () => goTo(slide + 1))}
-          {button("Add slide", addSlide)}
-        </span>
-      </div>
+    <div className="classroom" style={{ background: board.background, color: inkColor(board) }}>
+      <BoardTools mode={mode} changeMode={changeMode} pen={pen} setPen={setPen}
+        undo={undo} canUndo={past.length > 0} zoom={zoom} scale={view.scale}
+        resetView={() => setView({ scale: 1, x: 0, y: 0 })}
+        theme={theme} setTheme={setTheme} showGrid={showGrid} toggleGrid={() => setShowGrid(!showGrid)}
+        clearSlide={() => { setItems([]); deselect(); }}
+        slide={slide} count={slides.length} goTo={goTo} addSlide={addSlide}
+        sampleCount={canSave || !window.claude ? sampleCount : 0} exportSamples={exportSamples} />
 
       <div style={{ flex: 1, minHeight: 0, position: "relative",
         overflow: "hidden" }}>
@@ -894,7 +875,7 @@ export default function App() {
             <div key={i} ref={(el) => { eqRefs.current[i] = el; }}
               style={{ position: "absolute", left: eq.x,
               top: eq.y, whiteSpace: "nowrap", outlineOffset: 4,
-              outline: eq === selectedEq ? "2px solid #1d5fd1" : "none" }}>
+              outline: eq === selectedEq ? "2px solid #419bff" : "none" }}>
               <Steps latex={eq.latex} size={eq.size} />
             </div>
           ))}
@@ -903,7 +884,7 @@ export default function App() {
 
       {(selected.length > 0 || selectedEq) && (
         <div style={{ position: "absolute", left: 10, bottom: 10, zIndex: 4,
-          width: "min(420px, calc(100% - 20px))", boxSizing: "border-box",
+          width: "min(420px, calc(100% - var(--rail-space) - 10px))", boxSizing: "border-box",
           padding: 12, background: "#fff", color: "#111", maxHeight: "65vh",
           overflowY: "auto", border: "1px solid #1d5fd1", borderRadius: 8,
           display: "flex", flexDirection: "column", gap: 8 }}>
