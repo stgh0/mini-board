@@ -19,6 +19,7 @@ const icons = {
   Previous: "m15 6-6 6 6 6",
   Next: "m9 6 6 6-6 6",
   Export: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
+  Review: "M5 4h14v16H5zM8 9h8m-8 5 2 2 5-5",
 };
 
 function Icon({ name }) {
@@ -34,7 +35,7 @@ function Icon({ name }) {
 export default function BoardTools({
   mode, changeMode, pen, setPen, undo, canUndo, zoom, scale, resetView,
   theme, setTheme, showGrid, toggleGrid, clearSlide, slide, count, goTo,
-  addSlide, sampleCount, exportSamples,
+  addSlide, sampleCount, exportSamples, reviewSamples,
 }) {
   const [panel, setPanel] = useState(null);
   const tools = useRef(null);
@@ -161,6 +162,9 @@ export default function BoardTools({
               </div>
               <button type="button" className="tool-action" onClick={() => finish(addSlide)}>
                 <Icon name="Plus" />Add slide
+              </button>
+              <button type="button" className="tool-action" onClick={() => finish(reviewSamples)}>
+                <Icon name="Review" />Review handwriting
               </button>
               {sampleCount > 0 && (
                 <button type="button" className="tool-action" onClick={() => finish(exportSamples)}>

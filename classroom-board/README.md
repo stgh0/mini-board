@@ -16,13 +16,15 @@ For live editing, start the recognizer on port 8000 from the repository root:
 
 In a second terminal, run `npm ci` once and `npm run dev` in `classroom-board`. Open the URL printed by Vite. Both development and preview proxy `/read` to the local recognizer. If you opt into LAN access with `npm run dev -- --host`, the proxy also exposes recognition to devices on that network.
 
-## Offline regression test
+## Offline regression tests
+
+Run `npm test` for file validation, scoring and sample storage tests.
 
 With the built board running and Chrome installed, run from this folder:
 
     npm run test:offline -- http://127.0.0.1:8011
 
-The check uses a new browser profile, disables caching and blocks requests outside the local origin. It exercises the real recognizer, typesetting, graphing, solving, a simulated read failure and explicit sample export. To test live development, pass the Vite URL instead. Set `BOARD_BROWSER=msedge` to use an installed Edge browser.
+The check uses a new browser profile, disables caching and blocks requests outside the local origin. It exercises zoom reset, the real recognizer, typesetting, graphing, solving, a simulated read failure and verified sample export. It also checks all ten repository samples and confirms that reviewing a file does not overwrite the device collection. To test live development, pass the Vite URL instead. Set `BOARD_BROWSER=msedge` to use an installed Edge browser.
 
 ## Train your own recognizer (folder `ml/`)
 

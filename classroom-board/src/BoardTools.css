@@ -1,5 +1,5 @@
 .classroom {
-  --rail-width: clamp(78px, 8vw, 122px);
+  --rail-width: clamp(72px, 7vw, 96px);
   --rail-right: max(16px, env(safe-area-inset-right));
   --rail-space: calc(var(--rail-width) + var(--rail-right) + 12px);
   position: fixed;
@@ -12,7 +12,7 @@
 .board-tools {
   --line: #dce2ea;
   --active: #cbe3ff;
-  --size: clamp(48px, 8.7dvh, 90px);
+  --size: clamp(48px, 8dvh, 72px);
   position: absolute;
   z-index: 6;
   right: var(--rail-right);
@@ -20,7 +20,7 @@
   transform: translateY(-50%);
   width: var(--rail-width);
   color: #081e3e;
-  font-size: clamp(14px, 1.3vw, 20px);
+  font-size: clamp(14px, 1.2vw, 17px);
   font-weight: 500;
 }
 
@@ -78,7 +78,7 @@
   gap: clamp(2px, .55dvh, 6px);
   height: var(--size);
   border-radius: calc(var(--rail-width) / 7);
-  font-size: clamp(12px, 1.15vw, 18px);
+  font-size: clamp(12px, 1.1vw, 15px);
   line-height: 1.15;
 }
 

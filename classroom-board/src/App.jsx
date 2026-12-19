@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import BoardTools from "./BoardTools";
 import { boards, inkColor } from "./boardThemes";
 import "./EquationPanel.css";
+import HandwritingReview from "./HandwritingReview";
+import { downloadSamples, loadSamples, readInk, recordedPoints, saveSample, verifiedText } from "./handwriting";
+
+const START_VIEW = { scale: 0.85, x: 0, y: 0 };
 
 // Is point p inside the loop drawn by the teacher?
 function inside(p, loop) {
@@ -339,13 +343,6 @@ function Plot({ latex, onClose }) {
   );
 }
 
-// Handwriting the teacher confirmed (strokes plus the right LaTeX), kept on
-// this device so it can be exported to train a recognizer
-const SAMPLES = "board-samples";
-function loadSamples() {
-  try { return JSON.parse(localStorage.getItem(SAMPLES) || "[]"); } catch { return []; }
-}
-
 // The letters (unknowns) used in a parsed expression
 function symbolsOf(node) {
   const names = new Set();
@@ -458,15 +455,22 @@ export default function App() {
   const [theme, setTheme] = useState("White");
   const board = boards[theme];
   const pendingRead = useRef(null);
-  const [sampleCount, setSampleCount] = useState(() => loadSamples().length);
+  const [reviewing, setReviewing] = useState(false);
+  const [sampleCount, setSampleCount] = useState(() => {
+    try { return loadSamples().length; } catch { return 0; }
+  });
   const eqRefs = useRef({}); // where typed equations are on screen (for the eraser)
   const erasing = useRef(null); // last eraser position
   const [showGrid, setShowGrid] = useState(true);
-  const [view, setView] = useState({ scale: 1, x: 0, y: 0 }); // zoom and pan
+  const [view, setView] = useState(START_VIEW);
   const source = selectedEq ? selectedEq.original || [] : selected; // handwriting behind the selection
   const preview = useMemo(
     () => (source.length ? toCanvas(source).toDataURL("image/png") : null),
     [source]);
+  const savedText = useMemo(() => {
+    if (!selected.length || reviewing || !sampleCount) return null;
+    try { return verifiedText(selected); } catch { return null; }
+  }, [selected, reviewing, sampleCount]);
 
   function deselect() {
     setSelected([]);
@@ -633,17 +637,9 @@ export default function App() {
     setRec({ status: "working" });
     setSolved(null);
     try {
-      const response = await fetch("/read", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ strokes: source.map(st => st.map(({ x, y }) => [x, y])) }),
-        signal: controller.signal,
-        redirect: "error",
-      });
-      if (!response.ok) throw new Error("Local recognizer unavailable");
-      const { lines } = await response.json();
+      const strokes = source.map(st => st.map(({ x, y }) => [x, y]));
+      const { latex } = await readInk(strokes, controller.signal);
       if (pendingRead.current !== controller) return;
-      const latex = lines.map(line => line.latex?.trim()).filter(Boolean).join("\n");
       setRec(latex
         ? { status: "done", latex }
         : { status: "error", latex: previous, message: "No equation detected. Try circling the writing again." });
@@ -662,31 +658,17 @@ export default function App() {
   function keepSample() {
     if (!rec || rec.status !== "done" || !source.length || rec.latex.includes("\n")) return;
     try {
-      const list = loadSamples();
-      const first = source[0][0];
-      const id = source.flat().length + "|" + Math.round(first.x) + "|" + Math.round(first.y);
-      const entry = { id, label: rec.latex,
-        strokes: source.map((st) => st.map((q) => [Math.round(q.x * 10) / 10, Math.round(q.y * 10) / 10])) };
-      const at = list.findIndex((q) => q.id === id);
-      if (at >= 0) list[at] = entry; else list.push(entry);
-      const kept = list.slice(-200);
-      localStorage.setItem(SAMPLES, JSON.stringify(kept));
-      setSampleCount(kept.length);
+      setSampleCount(saveSample(recordedPoints(source), rec.latex.trim()).length);
       setRec({ ...rec, notice: "Sample saved on this device." });
-    } catch {
-      setRec({ ...rec, notice: "Could not save the sample. Check browser storage." });
+    } catch (error) {
+      setRec({ ...rec, notice: error instanceof DOMException
+        ? "Could not save the sample. Check browser storage." : error.message });
     }
   }
 
-  // Save every kept sample as one file for the training notebook
   function exportSamples() {
-    const samples = loadSamples().map((q, i) => ({ id: "board-" + i, label: q.label, strokes: q.strokes }));
-    const data = JSON.stringify({ format: "board-samples-v1", samples });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
-    a.download = "board-samples.json";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    try { downloadSamples(loadSamples()); }
+    catch { setReviewing(true); }
   }
 
   function replaceWithTyped() {
@@ -769,11 +751,13 @@ export default function App() {
     <div className="classroom" style={{ background: board.background, color: inkColor(board) }}>
       <BoardTools mode={mode} changeMode={changeMode} pen={pen} setPen={setPen}
         undo={undo} canUndo={past.length > 0} zoom={zoom} scale={view.scale}
-        resetView={() => setView({ scale: 1, x: 0, y: 0 })}
+        resetView={() => setView(START_VIEW)}
         theme={theme} setTheme={setTheme} showGrid={showGrid} toggleGrid={() => setShowGrid(!showGrid)}
         clearSlide={() => { setItems([]); deselect(); }}
         slide={slide} count={slides.length} goTo={goTo} addSlide={addSlide}
-        sampleCount={sampleCount} exportSamples={exportSamples} />
+        sampleCount={sampleCount} exportSamples={exportSamples} reviewSamples={() => setReviewing(true)} />
+
+      {reviewing && <HandwritingReview Typeset={Typeset} onClose={() => setReviewing(false)} />}
 
       <div style={{ flex: 1, minHeight: 0, position: "relative",
         overflow: "hidden" }}>
@@ -806,6 +790,7 @@ export default function App() {
           {(!rec || rec.status === "error") && (
             <div className="equation-actions">
               {button(rec ? "Try again" : "Read equation", readEquation, true)}
+              {savedText && button("Use verified text", () => setRec({ status: "done", latex: savedText }))}
               {button(rec?.latex ? "Resume editing" : "Type equation",
                 () => setRec({ status: "done", latex: rec?.latex || "" }))}
             </div>
@@ -814,11 +799,11 @@ export default function App() {
             <>
               <textarea autoFocus={!rec.latex} value={rec.latex} aria-label="LaTeX of the equation"
                 placeholder="Type LaTeX, one line per row"
-                rows={Math.min(6, Math.max(2, rec.latex.split("\n").length))}
+                rows={Math.min(6, rec.latex.split("\n").length)}
                 onChange={(e) => { setRec({ status: "done", latex: e.target.value }); setSolved(null); }} />
               {rec.latex.trim() && (
                 <div className="equation-preview" style={{ overflowX: "auto" }}>
-                  <Steps latex={rec.latex} size={28} />
+                  <Steps latex={rec.latex} size={24} />
                 </div>
               )}
               <div className="equation-actions">
@@ -843,7 +828,7 @@ export default function App() {
             <div style={{ borderTop: "1px solid #ddd", paddingTop: 8, display: "flex",
               flexDirection: "column", gap: 6 }}>
               {solved.rows.map((r, i) => r.answer
-                ? <div key={i} style={{ overflowX: "auto" }}><Typeset latex={r.answer} size={26} /></div>
+                ? <div key={i} style={{ overflowX: "auto" }}><Typeset latex={r.answer} size={23} /></div>
                 : <div key={i} style={{ fontSize: 14, color: "#b3261e" }}>{r.note}</div>)}
               {solved.rows.some((r) => r.answer) && button("Put answer on board", putAnswer)}
             </div>

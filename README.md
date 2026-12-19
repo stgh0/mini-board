@@ -31,9 +31,18 @@ See the [frontend guide](classroom-board/README.md) for live development and the
 The right toolbar keeps **Erase**, **Select**, **Pan** and **Undo** one tap away. Tap a category to open its settings. Tap it again or press Escape to close.
 
 - **Pen** switches to writing and offers five ink colors.
-- **Zoom** changes magnification. Tap the percentage to reset zoom and pan.
+- **Zoom** changes magnification. Tap the percentage to reset to the starting 85% view and clear pan.
 - **Board** switches between white, green and black, toggles the grid or clears the current slide. The background applies to all slides in the current session. Existing strokes and typed equations adjust for contrast.
-- **Slides** moves between slides, adds a slide and offers sample export when handwriting samples are available.
+- **Slides** moves between slides, adds a slide and opens **Review handwriting**. **Export samples** downloads the whole local collection, including older samples that may not have been checked.
+
+## Phase 1.2 · Handwriting review
+
+1. Choose **Slides → Review handwriting**. Review the samples on this device or choose **Open JSON** to load a `board-samples-v1` export. The repository example is `ink-server/data/board-samples-cleaned.json`. Open it explicitly to run the ten-example check.
+2. **Run check** sends one sample at a time to the local recognizer. **Next difference** jumps to a reading that differs from the label. The model score is a decoder statistic, not a probability that the equation is correct.
+3. Compare the original strokes and the transcription. Write exactly what the pen recorded, including mistakes. In particular, check the sign in board-7 and the numerator in board-8. **Verify transcription** marks the entry reviewed. Device edits persist in this browser. If you opened a file, choose **Export verified** before leaving to download a separate copy of the reviewed entries. The source file is unchanged.
+4. **Save results** downloads the last evaluation with its original comparison labels. Run the check again after edits to get new scores. Exact match compares LaTeX strings. Token error rate divides total token edit distance by the number of reference tokens after normalizing function names. A blank prediction counts as missing tokens. Network failures stop the check and are excluded from the scored count.
+
+Confirmations do not update model weights. When circling the same strokes again, **Use verified text** recalls an explicitly verified transcription if the entire ordered point sequence matches at the board's export precision. **Read equation** and the review check still use the model directly. The local collection holds up to 200 samples and no longer silently evicts older samples.
 
 ## Project layout
 
