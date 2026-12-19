@@ -3,7 +3,8 @@ import BoardTools from "./BoardTools";
 import { boards, inkColor } from "./boardThemes";
 import "./EquationPanel.css";
 import HandwritingReview from "./HandwritingReview";
-import { downloadSamples, loadSamples, readInk, recordedPoints, saveSample, verifiedText } from "./handwriting";
+import HandwritingPractice from "./HandwritingPractice";
+import { downloadSamples, loadSamples, readInk, recordedPoints, repeatSuggestion, saveSample, verifiedText } from "./handwriting";
 
 const START_VIEW = { scale: 0.85, x: 0, y: 0 };
 
@@ -455,7 +456,7 @@ export default function App() {
   const [theme, setTheme] = useState("White");
   const board = boards[theme];
   const pendingRead = useRef(null);
-  const [reviewing, setReviewing] = useState(false);
+  const [handwriting, setHandwriting] = useState(null);
   const [sampleCount, setSampleCount] = useState(() => {
     try { return loadSamples().length; } catch { return 0; }
   });
@@ -468,9 +469,9 @@ export default function App() {
     () => (source.length ? toCanvas(source).toDataURL("image/png") : null),
     [source]);
   const savedText = useMemo(() => {
-    if (!selected.length || reviewing || !sampleCount) return null;
+    if (!selected.length || handwriting || !sampleCount) return null;
     try { return verifiedText(selected); } catch { return null; }
-  }, [selected, reviewing, sampleCount]);
+  }, [selected, handwriting, sampleCount]);
 
   function deselect() {
     setSelected([]);
@@ -641,7 +642,7 @@ export default function App() {
       const { latex } = await readInk(strokes, controller.signal);
       if (pendingRead.current !== controller) return;
       setRec(latex
-        ? { status: "done", latex }
+        ? { status: "done", latex, suggestion: repeatSuggestion(latex) }
         : { status: "error", latex: previous, message: "No equation detected. Try circling the writing again." });
     } catch {
       if (pendingRead.current !== controller) return;
@@ -668,7 +669,7 @@ export default function App() {
 
   function exportSamples() {
     try { downloadSamples(loadSamples()); }
-    catch { setReviewing(true); }
+    catch { setHandwriting("review"); }
   }
 
   function replaceWithTyped() {
@@ -755,9 +756,12 @@ export default function App() {
         theme={theme} setTheme={setTheme} showGrid={showGrid} toggleGrid={() => setShowGrid(!showGrid)}
         clearSlide={() => { setItems([]); deselect(); }}
         slide={slide} count={slides.length} goTo={goTo} addSlide={addSlide}
-        sampleCount={sampleCount} exportSamples={exportSamples} reviewSamples={() => setReviewing(true)} />
+        sampleCount={sampleCount} exportSamples={exportSamples}
+        reviewSamples={() => setHandwriting("review")} practice={() => setHandwriting("practice")} />
 
-      {reviewing && <HandwritingReview Typeset={Typeset} onClose={() => setReviewing(false)} />}
+      {handwriting === "review" && <HandwritingReview Typeset={Typeset} onClose={() => setHandwriting(null)} />}
+      {handwriting === "practice" && <HandwritingPractice Typeset={Typeset}
+        onSave={setSampleCount} onClose={() => setHandwriting(null)} />}
 
       <div style={{ flex: 1, minHeight: 0, position: "relative",
         overflow: "hidden" }}>
@@ -807,7 +811,15 @@ export default function App() {
                 </div>
               )}
               <div className="equation-actions">
-                {rec.latex.trim() && (
+                {rec.suggestion ? (
+                  <div className="repeat-choice">
+                    <span>Did you write one {rec.suggestion.pair[0]} or two?</span>
+                    {button("Use " + rec.suggestion.alternative, () =>
+                      setRec({ status: "done", latex: rec.suggestion.alternative }), true)}
+                    {button("Keep " + rec.suggestion.pair, () =>
+                      setRec({ status: "done", latex: rec.latex }))}
+                  </div>
+                ) : rec.latex.trim() && (
                   <>
                     {button("Plot graph", () => setPlot({ latex: rec.latex }), true)}
                     {button("Solve", solveNow, true)}
@@ -833,7 +845,7 @@ export default function App() {
               {solved.rows.some((r) => r.answer) && button("Put answer on board", putAnswer)}
             </div>
           )}
-          {rec?.status === "done" && source.length > 0 && rec.latex.trim() && !rec.latex.includes("\n") && (
+          {rec?.status === "done" && !rec.suggestion && source.length > 0 && rec.latex.trim() && !rec.latex.includes("\n") && (
             <div className="sample-action">
               <span role="status">{rec.notice || "Does the text match your handwriting?"}</span>
               {button("Confirm sample", keepSample)}

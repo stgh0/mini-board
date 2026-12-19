@@ -22,7 +22,7 @@ python -m uvicorn server:app --app-dir ink-server --host 127.0.0.1 --port 8011
 
 Open [Mini-Board](http://127.0.0.1:8011/) on the same computer. No second server, internet connection or preloaded browser cache is needed. If the root returns 404, build the frontend and restart the server. Check [health](http://127.0.0.1:8011/health) to verify that the included model loaded. To use an alternate compatible checkpoint, set `INK_MODEL` before starting the server.
 
-Write an equation, choose **Select**, circle the strokes and choose **Read equation**. Check the transcription before using it. **Read again** runs the same local model. **Type equation** lets you enter LaTeX for a selection without a recognition request. Only **Confirm sample** stores a transcription and its strokes for export. Confirm only what is visibly written, even if you later correct the math.
+Write an equation, choose **Select**, circle the strokes and choose **Read equation**. Check the transcription before using it. **Read again** runs the same local model. **Type equation** lets you enter LaTeX for a selection without a recognition request. **Confirm sample** stores the selected writing and transcription for export. Confirm only what is visibly written, even if you later correct the math.
 
 See the [frontend guide](classroom-board/README.md) for live development and the offline browser test.
 
@@ -33,7 +33,7 @@ The right toolbar keeps **Erase**, **Select**, **Pan** and **Undo** one tap away
 - **Pen** switches to writing and offers five ink colors.
 - **Zoom** changes magnification. Tap the percentage to reset to the starting 85% view and clear pan.
 - **Board** switches between white, green and black, toggles the grid or clears the current slide. The background applies to all slides in the current session. Existing strokes and typed equations adjust for contrast.
-- **Slides** moves between slides, adds a slide and opens **Review handwriting**. **Export samples** downloads the whole local collection, including older samples that may not have been checked.
+- **Slides** moves between slides, adds a slide and opens the handwriting collection and review tools. **Export samples** downloads the whole local collection, including older samples that may not have been checked.
 
 ## Phase 1.2 · Handwriting review
 
@@ -43,6 +43,15 @@ The right toolbar keeps **Erase**, **Select**, **Pan** and **Undo** one tap away
 4. **Save results** downloads the last evaluation with its original comparison labels. Run the check again after edits to get new scores. Exact match compares LaTeX strings. Token error rate divides total token edit distance by the number of reference tokens after normalizing function names. A blank prediction counts as missing tokens. Network failures stop the check and are excluded from the scored count.
 
 Confirmations do not update model weights. When circling the same strokes again, **Use verified text** recalls an explicitly verified transcription if the entire ordered point sequence matches at the board's export precision. **Read equation** and the review check still use the model directly. The local collection holds up to 200 samples and no longer silently evicts older samples.
+
+## Phase 1.3 · Repeated variables and guided handwriting collection
+
+When a single line of plain algebra comes back with one repeated letter pair, check it before plotting, solving, replacing the ink or saving a label. For `xx+1=y`, choose **Use x+1=y** for a single x or **Keep xx** for a product. You can also edit the text directly. The check leaves numbers, words, LaTeX commands, manual entries and verified text alone. It does not change the model or the scores in **Review handwriting**.
+
+1. Open **Slides → Collect handwriting**. The separate pad keeps practice ink off the current slide. The first examples contrast a single x, two adjacent x's, a squared x and repeated digits.
+2. Copy the example and choose **Check writing**. Compare the local model's reading with the ink. If you copied the example accurately, choose **Save & next** even if the model misread it. That saves the example as the verified label with your strokes. If you wrote something else, undo a stroke or clear the pad and try again.
+3. **Skip** moves an example to the end for this session. Skipping or closing discards the current unsaved ink. Progress counts distinct examples among the 50 with an exact verified label in this browser, including ones confirmed on the board. Reopening starts with the first remaining example.
+4. Choose **Slides → Review handwriting → Run check** to evaluate the saved samples. Use **Export verified** to back up the checked handwriting as `board-samples-v1` JSON. Keep examples used to measure improvements separate from later training data.
 
 ## Project layout
 

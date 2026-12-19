@@ -55,10 +55,11 @@ export function verifiedText(source) {
   return item?.verified === true ? item.label : null;
 }
 
-export function saveSample(strokes, label) {
+export function saveSample(strokes, label, { requireNew = false } = {}) {
   const items = loadSamples();
   const item = findInk(items, strokes);
   if (item) {
+    if (requireNew) throw new Error("These strokes are already saved. Clear the pad and write a fresh example.");
     if (item.label !== label) item.originalLabel ??= item.label;
     item.label = label;
     item.verified = true;
@@ -105,6 +106,16 @@ export async function readInk(strokes, signal) {
     latex: lines.map(line => line.latex.trim()).filter(Boolean).join("\n"),
     score: lines.length === 1 && Number.isFinite(lines[0].confidence) ? lines[0].confidence : null,
   };
+}
+
+// Adjacent variables can be a product. Offer a choice only for a single
+// ambiguous pair in plain algebra. Never rewrite the decoder's output.
+export function repeatSuggestion(latex) {
+  if (!/^[a-zA-Z0-9 +*/=^(){}._-]+$/.test(latex)) return null;
+  const words = latex.match(/[a-zA-Z]{2,}/g);
+  if (words?.length !== 1 || !/^([a-zA-Z])\1$/.test(words[0])) return null;
+  const pair = words[0];
+  return { pair, alternative: latex.replace(pair, pair[0]) };
 }
 
 // Keep in step with inkmodel.normalize_board_label and inkmodel.tokenize.

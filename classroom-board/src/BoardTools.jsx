@@ -35,7 +35,7 @@ function Icon({ name }) {
 export default function BoardTools({
   mode, changeMode, pen, setPen, undo, canUndo, zoom, scale, resetView,
   theme, setTheme, showGrid, toggleGrid, clearSlide, slide, count, goTo,
-  addSlide, sampleCount, exportSamples, reviewSamples,
+  addSlide, sampleCount, exportSamples, reviewSamples, practice,
 }) {
   const [panel, setPanel] = useState(null);
   const tools = useRef(null);
@@ -162,6 +162,9 @@ export default function BoardTools({
               </div>
               <button type="button" className="tool-action" onClick={() => finish(addSlide)}>
                 <Icon name="Plus" />Add slide
+              </button>
+              <button type="button" className="tool-action" onClick={() => finish(practice)}>
+                <Icon name="Pen" />Collect handwriting
               </button>
               <button type="button" className="tool-action" onClick={() => finish(reviewSamples)}>
                 <Icon name="Review" />Review handwriting

@@ -33,11 +33,14 @@
   min-height: 1.4em;
 }
 
-.equation-actions, .sample-action {
+.equation-actions, .sample-action, .repeat-choice {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
+.repeat-choice { width: 100%; font-size: 14px; }
+.repeat-choice span { flex-basis: 100%; text-align: center; }
+.repeat-choice button { overflow-wrap: anywhere; }
 .equation-panel button {
   flex: 1 0 auto;
   max-width: 100%;

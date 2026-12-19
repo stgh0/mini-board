@@ -11,7 +11,7 @@ try {
   const page = await browser.newPage({ serviceWorkers: "block" });
   page.setDefaultTimeout(10000);
   const external = [], errors = [];
-  let reads = 0, failRead = false;
+  let reads = 0, failRead = false, duplicateRead = false;
   page.on("pageerror", err => errors.push(err.message));
   page.on("console", msg => {
     if (msg.type() === "error" && !msg.text().includes("503")) errors.push(msg.text());
@@ -25,6 +25,7 @@ try {
     if (url.pathname === "/read") {
       reads++;
       if (failRead) return route.fulfill({ status: 503 });
+      if (duplicateRead) return route.fulfill({ json: { lines: [{ latex: "xx+1=y" }] } });
     }
     return route.continue();
   });
@@ -147,9 +148,80 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem("board-samples")), saved);
   await click("Close");
   await page.locator("mjx-container svg").waitFor();
+
+  // Keep the correction test deterministic even if the checkpoint improves.
+  duplicateRead = true;
+  await click("Slides");
+  await click("Add slide");
+  await click("Pen");
+  await click("Close settings");
+  const equation = [
+    [[10,15],[40,45]], [[40,15],[10,45]], [[53,30],[83,30]], [[68,15],[68,45]],
+    [[95,25],[105,15],[105,45]], [[120,25],[145,25]], [[120,35],[145,35]],
+    [[160,15],[173,40],[186,15],[167,60]],
+  ];
+  for (const line of equation) await stroke(line.map(([x,y]) => [x + 200, y + 100]));
+  await click("Select");
+  await stroke([[180,95],[415,95],[415,180],[180,180],[180,95]]);
+  await click("Read equation");
+  assert.equal(await editor.inputValue(), "xx+1=y");
+  assert.equal(await page.getByRole("button", { name: "Solve" }).count(), 0);
+  await click("Keep xx");
+  assert.equal(await editor.inputValue(), "xx+1=y");
+  await click("Read again");
+  await click("Use x+1=y");
+  assert.equal(await editor.inputValue(), "x+1=y");
+  await click("Solve");
+  await page.getByRole("button", { name: "Put answer on board" }).waitFor();
+  await page.locator('.equation-panel mjx-container').nth(1).locator('[data-c="2212"]').waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("board-samples")), saved);
+
+  await click("Slides");
+  await click("Collect handwriting");
+  const practice = page.getByRole("dialog", { name: "Collect handwriting" });
+  await practice.getByText("0/50 examples verified").waitFor();
+  for (const [width, height] of [[844,390], [390,844], [1280,720]]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await practice.evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+    assert.ok(await page.locator(".board-tool").evaluateAll(buttons =>
+      buttons.every(el => el.offsetHeight >= 44 && el.offsetWidth >= 44)));
+  }
+  const pad = practice.locator(".practice-pad");
+  const box = await pad.boundingBox();
+  const write = line => stroke(line.map(([x,y]) => [box.x + x * 3, box.y + y * 3]));
+  await write(equation[0]);
+  await click("Undo stroke");
+  assert.ok(await practice.getByRole("button", { name: "Check writing" }).isDisabled());
+  for (const line of equation) await write(line);
+  await click("Check writing");
+  await practice.getByText("Different reading").waitFor();
+  assert.equal(await practice.locator("code").textContent(), "xx+1=y");
+  assert.equal(await page.evaluate(() => localStorage.getItem("board-samples")), saved);
+  await click("Save & next");
+  await practice.getByText("1/50 examples verified").waitFor();
+  const collection = await page.evaluate(() => JSON.parse(localStorage.getItem("board-samples")));
+  assert.deepEqual(collection[0], JSON.parse(saved)[0]);
+  assert.equal(collection[1].label, "x+1=y");
+  assert.equal(collection[1].verified, true);
+  assert.equal(collection[1].strokes.length, equation.length);
+  await click("Skip");
+  await click("Close");
+  assert.equal(await editor.inputValue(), "x+1=y");
+  await click("Slides");
+  await click("Collect handwriting");
+  await practice.getByText("1/50 examples verified").waitFor();
+  await click("Close");
+  await click("Slides");
+  await click("Review handwriting");
+  await click("Run check");
+  await review.getByText("2/2 checked").waitFor();
+  await review.getByLabel("Sample", { exact: true }).selectOption("1");
+  assert.equal(await transcription.inputValue(), "x+1=y");
+  assert.equal(await review.locator("code").first().textContent(), "xx+1=y");
+  await click("Close");
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
-  console.log("Passed offline read, retry, math, recovery, sample export and replacement.");
+  console.log("Passed offline read, retry, math, recovery, export, replacement, correction and practice.");
 } finally {
   await browser.close();
 }

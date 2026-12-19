@@ -1,0 +1,77 @@
+.review.practice[open] {
+  display: block;
+  width: min(760px, 95vw);
+}
+.practice-head, .practice-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.practice-prompt { margin-top: 6px; }
+.practice-prompt button { background: transparent; }
+.practice progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  accent-color: #1d5fd1;
+}
+.practice progress::-webkit-progress-bar { background: #e5edf8; }
+.practice progress::-webkit-progress-value { background: #1d5fd1; }
+.practice-example {
+  display: grid;
+  align-items: center;
+  min-height: 64px;
+  padding-top: 10px;
+  overflow-x: auto;
+  text-align: center;
+}
+.practice-example mjx-container[jax="SVG"][display="true"] { margin: .25em 0; }
+.practice-pad {
+  display: block;
+  width: 100%;
+  touch-action: none;
+  cursor: crosshair;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px #bfcfe4;
+  background-color: #fbfdff;
+  background-image: linear-gradient(#e4edf7 1px, transparent 1px),
+    linear-gradient(90deg, #e4edf7 1px, transparent 1px);
+  background-size: 28px 28px;
+  background-position: center;
+}
+.practice-pad polyline { vector-effect: non-scaling-stroke; }
+.practice-controls { margin-top: 14px; flex-wrap: wrap; }
+.practice-controls button { min-height: 44px; }
+.practice-controls .primary { margin-left: auto; }
+.practice-result { margin-top: 12px; font-size: 14px; }
+.practice-result code {
+  margin-left: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+@media (max-width: 370px) {
+  .practice-controls .primary { width: 100%; }
+  .practice-controls button { flex: auto; }
+}
+@media (min-width: 530px) and (max-height: 620px) {
+  .review.practice[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    column-gap: 16px;
+    row-gap: 6px;
+    padding: 10px 14px;
+    max-height: 97dvh;
+  }
+  .review.practice > * { grid-column: 1 / -1; min-width: 0; }
+  .review.practice > .practice-prompt { grid-column: 1; grid-row: span 3; margin: 0; align-self: start; }
+  .review.practice > :is(.practice-pad, .practice-controls, .practice-result) { grid-column: 2; margin: 0; }
+  .practice-controls button { padding-inline: 8px; }
+  .practice-result p { margin: 0; }
+  .practice-prompt p, .practice-result, .practice-result p { font-size: 13px; }
+}
