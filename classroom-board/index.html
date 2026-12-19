@@ -11,21 +11,7 @@
     #root > div { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
   </style>
 
-  <!-- Typed equations (MathJax), graphing (math.js) and solving (nerdamer) -->
-  <script>window.MathJax = { startup: { typeset: false } };</script>
-  <script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mathjs@11.11.0/lib/browser/math.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/nerdamer@1.1.13/all.min.js"></script>
-  <script>
-    if (window.MathJax?.startup?.promise) {
-      MathJax.startup.promise.then(function () {
-        document.head.appendChild(MathJax.svgStylesheet());
-      });
-    }
-  </script>
-
-  <!-- Your own trained recognizer (see ml/server.py). Remove the comment markers once it is running. -->
-  <script>window.BOARD_MODEL_URL = "http://localhost:8000/read";</script>
+</head>
 <body>
   <div id="root"></div>
   <script type="module" src="/src/main.jsx"></script>

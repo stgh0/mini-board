@@ -2,29 +2,29 @@
 
 A classroom whiteboard for writing by hand, selecting equations, editing recognized LaTeX, graphing and solving. The board runs in the browser. A local FastAPI service reads pen strokes with a PyTorch model.
 
-## Run locally
+## Phase 1.1 · Offline desktop setup
 
-Use two terminals from the repository root. Install Python with pip and Node.js with npm first.
-
-**1. Start the recognizer**
+Install Python with pip and Node.js with npm. Run these commands from the repository root once while online to install dependencies and package the board. Repeat the frontend build after changing the UI.
 
 ```sh
-cd ink-server
 python -m pip install fastapi uvicorn torch numpy
-python -m uvicorn server:app --host 127.0.0.1 --port 8000
-```
-
-Check [health](http://127.0.0.1:8000/health) or open the [API docs](http://127.0.0.1:8000/docs). The server loads the included `ink_ctc.pt` on startup. Set `INK_MODEL` to use another compatible checkpoint.
-
-**2. Start the board**
-
-```sh
 cd classroom-board
 npm ci
-npm run dev
+npm run build
+cd ..
 ```
 
-Open the local address printed by Vite, normally [localhost:5173](http://localhost:5173). Write an equation, choose **Select**, circle the strokes and choose **Read equation**. Check the transcription before using it.
+**Start a lecture offline** with one command from the repository root. Keep this terminal open.
+
+```sh
+python -m uvicorn server:app --app-dir ink-server --host 127.0.0.1 --port 8011
+```
+
+Open [Mini-Board](http://127.0.0.1:8011/) on the same computer. No second server, internet connection or preloaded browser cache is needed. If the root returns 404, build the frontend and restart the server. Check [health](http://127.0.0.1:8011/health) to verify that the included model loaded. To use an alternate compatible checkpoint, set `INK_MODEL` before starting the server.
+
+Write an equation, choose **Select**, circle the strokes and choose **Read equation**. Check the transcription before using it. **Read again** runs the same local model. **Type equation** lets you enter LaTeX for a selection without a recognition request. Only **Confirm sample** stores a transcription and its strokes for export. Confirm only what is visibly written, even if you later correct the math.
+
+See the [frontend guide](classroom-board/README.md) for live development and the offline browser test.
 
 ## Phase 1 board controls
 
@@ -44,6 +44,8 @@ The right toolbar keeps **Erase**, **Select**, **Pan** and **Undo** one tap away
 
 ## Current limits
 
-Slides live in browser memory. Export downloads handwriting samples, not a saved lecture. The default recognition URL assumes the browser and API run on the same computer. Separate devices do not synchronize boards. MathJax, math.js and Nerdamer load from CDNs. Read again and Show steps require the hosted Claude integration.
+Slides live in browser memory and disappear on refresh. Export downloads handwriting samples only. Each browser origin has its own sample storage, so changing the port or hostname starts a separate collection. Existing samples remain at the original address. Confirming a sample does not retrain the model.
+
+MathJax, math.js and Nerdamer ship with the build. Generated solution steps are unavailable. The desktop app still needs a local Python process. Android deployment and synchronization between devices are separate work.
 
 The included checkpoint is for inference. The training notebook uses MathWriting, identified there as CC BY-NC-SA 4.0. Review the dataset terms before redistribution or commercial use. Keep new classroom handwriting exports private.

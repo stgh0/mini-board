@@ -1,5 +1,10 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// host: true makes the app reachable from your phone on the same Wi-Fi
-export default defineConfig({ plugins: [react()], server: { host: true } });
+// Match the single-origin production app served by ink-server.
+const proxy = { "^/read$": "http://127.0.0.1:8000" };
+export default defineConfig({
+  plugins: [react()],
+  server: { proxy },
+  preview: { proxy },
+});
