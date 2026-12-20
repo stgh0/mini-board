@@ -72,6 +72,12 @@ After the one-time install and build, start the local board as above. Use **Boar
 - The PDF stays in RAM for 15 minutes, up to 25 MB. The QR opens a temporary HTTP link. Anyone able to reach the address with the link can download the notes during that time. Use it for material intended for the class. Keep the teacher service running. **Hide QR** leaves sharing active. Reopen the export dialog to see the count, regenerate the code or stop sharing.
 - **Regenerate QR** invalidates the previous link and resets the download count without extending the timer. **Stop sharing** or expiry closes the student listener and releases the PDF. Existing downloads remain on students' devices. The count measures PDF transfers, so one student can count more than once.
 
+## Phase 1.7 · Check written steps
+
+Circle the working for one problem, choose **Read equation** or **Type equation**, verify the transcription and tap **Check work**. Arithmetic equalities are checked with fractions. Consecutive linear equations in the same variable are compared with the solution of the first equation in that group. Put a blank line between unrelated problems.
+
+For example, `x+5=1` followed by `x=4` flags the second line because the first gives `x=-4`. Tap **Line 2** to select the transcription, edit it and check again. Checking runs on the device and leaves the ink unchanged. A matching solution does not prove that every intermediate operation was valid. Nonlinear equations, variable denominators, large values and unsupported notation are marked as unchecked.
+
 ## Project layout
 
 - `classroom-board/src/App.jsx` contains the canvas, selection tools, slides and math controls.

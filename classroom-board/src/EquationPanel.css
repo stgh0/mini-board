@@ -67,6 +67,14 @@
   font-size: 13px;
 }
 .sample-action span { flex: 1 1 120px; }
+.work-check { border-top: 1px solid #dce2ea; padding-top: 10px; font-size: 14px; }
+.work-check p { color: #475a72; margin: 4px 0; font-size: 13px; }
+.work-check > div { display: flex; gap: 9px; align-items: center; margin-top: 8px; line-height: 1.35; }
+.work-check button { flex: none; min-width: 64px; }
+.work-check [data-result=issue] { color: #9e2c17; }
+.work-check [data-result=issue] button { background: #ffede5; color: inherit; }
+.work-check [data-result=ok] { color: #0a6747; }
+.work-check [data-result=ok] button { background: #e3f6ee; color: inherit; }
 
 @media (pointer: fine) {
   .equation-panel button { min-height: 36px; padding-block: 7px; }

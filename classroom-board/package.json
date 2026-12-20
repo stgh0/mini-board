@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:offline": "node tests/offline.mjs",
-    "test": "node --test tests/handwriting.test.mjs tests/board.test.mjs",
+    "test": "node --test tests/handwriting.test.mjs tests/board.test.mjs tests/checkWork.test.mjs",
     "test:recovery": "node tests/recovery.mjs",
     "test:notes": "node tests/notes.mjs"
   },

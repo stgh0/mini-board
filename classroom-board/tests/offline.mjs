@@ -58,6 +58,16 @@ try {
   await click("Read again");
   assert.equal(await editor.inputValue(), first);
   assert.equal(reads, 2);
+  await editor.fill("x+5=1\nx=4");
+  await click("Check work");
+  await page.getByText(/Line 1 gives x = -4/).waitFor();
+  await click("Edit line 2");
+  assert.equal(await editor.evaluate(e => e.value.slice(e.selectionStart, e.selectionEnd)), "x=4");
+  await page.keyboard.insertText("x=-4");
+  assert.equal(await page.locator(".work-check").count(), 0);
+  await click("Check work");
+  await page.getByText("Same solution as line 1.").waitFor();
+  assert.equal(reads, 2);
   await editor.fill("x+1=3");
   await click("Solve");
   await page.getByRole("button", { name: "Put answer on board" }).waitFor();
