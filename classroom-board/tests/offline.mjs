@@ -40,13 +40,31 @@ try {
     await page.mouse.up();
   };
   await page.locator("canvas").waitFor();
+  // Keyboard entry lands on the active theme and Escape returns to the toolbar.
+  const board = page.getByRole("button", { name: "Board", exact: true });
+  await board.focus();
+  await page.keyboard.press("Enter");
+  const settings = page.getByRole("region", { name: "Board settings" });
+  await settings.getByRole("button", { name: "White", pressed: true }).and(page.locator(":focus")).waitFor();
+  for (const [width, height] of [[320, 568], [480, 320], [844, 390], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await settings.evaluate(el => {
+      const { left, top, right, bottom } = el.getBoundingClientRect();
+      return left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight &&
+        el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1;
+    }), "All Board actions should be visible at " + width + " x " + height);
+  }
+  await page.keyboard.press("Escape");
+  await board.and(page.locator(":focus")).waitFor();
+  assert.equal(await board.getAttribute("aria-expanded"), "false");
   await click("Zoom");
   const reset = page.getByRole("button", { name: "Reset view" });
-  assert.equal(await reset.innerText(), "85%");
+  const zoomValue = reset.locator("[aria-live]");
+  assert.equal(await zoomValue.innerText(), "85%");
   await click("Zoom in");
-  assert.notEqual(await reset.innerText(), "85%");
+  assert.equal(await zoomValue.innerText(), "106%");
   await reset.click();
-  assert.equal(await reset.innerText(), "85%");
+  assert.equal(await zoomValue.innerText(), "85%");
   await click("Close settings");
   await stroke([[170,130],[230,190]]);
   await stroke([[230,130],[170,190]]);

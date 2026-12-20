@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { layoutPage, pageList, paintPreview } from "./notesDocument";
 import { android, androidNotes, downloadFile } from "./android";
+import Icon from "./BoardIcon";
 import "./NotesDialog.css";
 
 async function notesRequest(path = "", method = "GET", body, title) {
@@ -31,12 +32,15 @@ async function notesRequest(path = "", method = "GET", body, title) {
 
 function Choice({ label, value, set, choices, disabled }) {
   return (
-    <div className="notes-choice" role="group" aria-label={label}>
-      {choices.map(([name, option]) => (
-        <button key={name} type="button" disabled={disabled}
-          aria-pressed={value === option} onClick={() => set(option)}>{name}</button>
-      ))}
-    </div>
+    <fieldset>
+      <legend>{label}</legend>
+      <div className="notes-choice">
+        {choices.map(([name, option]) => (
+          <button key={name} type="button" disabled={disabled}
+            aria-pressed={value === option} onClick={() => set(option)}>{name}</button>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -195,7 +199,9 @@ export default function NotesDialog({ lesson, graph, onClose }) {
       onCancel={e => { e.preventDefault(); close(); }}>
       <header>
         <h2 id="notes-title">{active ? "Classroom Wi-Fi" : "Export notes"}</h2>
-        <button disabled={busyNow} onClick={close}>{active ? "Hide QR" : "Close"}</button>
+        <button disabled={busyNow} onClick={close} aria-label={active ? "Hide QR" : "Close"}>
+          {active ? "Hide QR" : <Icon name="Close" />}
+        </button>
       </header>
       {error && <p role="alert">{error}</p>}
       {active ? <SharedNotes active={active} busy={busyNow} renew={() => changeShare(true)}
@@ -207,9 +213,13 @@ export default function NotesDialog({ lesson, graph, onClose }) {
               <canvas ref={preview} hidden={!!renderError} aria-label="Page preview" />
             </div>
             <div className="notes-pager">
-              <button disabled={page === 0 || busyNow} aria-label="Previous page" onClick={() => setPage(page - 1)}>‹</button>
-              <span>Page {page + 1} of {pages.length}</span>
-              <button disabled={page === pages.length - 1 || busyNow} aria-label="Next page" onClick={() => setPage(page + 1)}>›</button>
+              <button disabled={page === 0 || busyNow} aria-label="Previous page" onClick={() => setPage(page - 1)}>
+                <Icon name="Previous" />
+              </button>
+              <span aria-live="polite">Page {page + 1} of {pages.length}</span>
+              <button disabled={page === pages.length - 1 || busyNow} aria-label="Next page" onClick={() => setPage(page + 1)}>
+                <Icon name="Next" />
+              </button>
             </div>
           </section>
           <section className="notes-settings" aria-label="Export settings">
@@ -238,9 +248,11 @@ export default function NotesDialog({ lesson, graph, onClose }) {
               </label>
             )}
             <div className="notes-actions">
-              <button disabled={busyNow || !!renderError} onClick={() => prepare(false)}>Download PDF</button>
+              <button disabled={busyNow || !!renderError} onClick={() => prepare(false)}>
+                <Icon name="Export" />Download PDF
+              </button>
               <button className="primary" disabled={busyNow || !address || !!renderError}
-                onClick={() => prepare(true)}>Share by QR</button>
+                onClick={() => prepare(true)}><Icon name="QR" />Share by QR</button>
             </div>
             {busyNow ? <p role="status">{busy}</p> : addresses?.length === 0
               ? <div className="notes-offline"><p>Connect to classroom Wi-Fi to share. PDF download works offline.</p>
