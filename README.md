@@ -30,7 +30,7 @@ See the [frontend guide](classroom-board/README.md) for live development and the
 
 The right toolbar keeps **Erase**, **Select**, **Pan** and **Undo** one tap away. Tap a category to open its settings. Tap it again or press Escape to close.
 
-- **Pen** switches to writing and offers five ink colors.
+- **Pen** offers Classic for writing, Marker for bold lines, Highlighter for transparent annotations and Dashed for guides. Choose a type, adjust the width, then tap a color or start writing. Each type remembers its width. The highlighter has its own color palette and sits behind the writing. Select skips highlights when reading math. Saved lessons and PDF exports preserve the stroke styles.
 - **Zoom** changes magnification. Tap the percentage to reset to the starting 85% view and clear pan.
 - **Board** switches between white, green and black, toggles the grid or clears the current slide. The background applies to all slides in the current session. Existing strokes and typed equations adjust for contrast.
 - **Slides** moves between slides, adds a slide and opens the handwriting collection and review tools. **Export samples** downloads the whole local collection, including older samples that may not have been checked.

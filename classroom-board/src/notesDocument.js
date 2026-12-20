@@ -1,4 +1,5 @@
 import { boards, inkColor } from "./boardThemes.js";
+import { drawLine, inkLayers, strokeStyle } from "./penStyles.js";
 
 // Both the preview and PDF use page coordinates in points, measured from
 // the top left. No viewport, selection highlight or toolbar enters a page.
@@ -76,17 +77,14 @@ async function renderFormula({ svg, width, height }) {
 }
 
 function slideObjects(items, theme) {
-  const objects = [];
-  for (const item of items) {
-    if (Array.isArray(item)) {
-      objects.push({ points: item, color: inkColor(theme, item.pen) });
-    } else {
-      let y = item.y;
-      for (const line of item.latex.split("\n").filter(l => l.trim())) {
-        const math = formula(line, item.size, inkColor(theme));
-        objects.push({ ...math, x: item.x, y });
-        y += Math.max(math.height, item.size * 1.2) + 4;
-      }
+  const { highlights, strokes, equations } = inkLayers(items);
+  const objects = [...highlights, ...strokes].map(points => ({ points }));
+  for (const item of equations) {
+    let y = item.y;
+    for (const line of item.latex.split("\n").filter(l => l.trim())) {
+      const math = formula(line, item.size, inkColor(theme));
+      objects.push({ ...math, x: item.x, y });
+      y += Math.max(math.height, item.size * 1.2) + 4;
     }
   }
   return objects;
@@ -143,7 +141,8 @@ export async function layoutPage(lesson, options, index, graph) {
   }
   for (const object of objects) {
     if (object.points) {
-      lines.push({ color: object.color, weight: Math.max(0.45, scale * 3),
+      const style = strokeStyle(object.points, theme, scale);
+      lines.push({ ...style, weight: Math.max(0.45, style.weight),
         points: object.points.map(p => ({ x: x + scale * p.x, y: y + scale * p.y })) });
     } else {
       const size = { width: object.width * scale, height: object.height * scale };
@@ -162,14 +161,6 @@ export function paintPreview(element, layout) {
   ctx.scale(2, 2);
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, width, height);
-  ctx.lineCap = ctx.lineJoin = "round";
-  for (const { color, weight, points } of lines) {
-    ctx.beginPath();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = weight;
-    ctx.moveTo(points[0].x, points[0].y);
-    for (const p of points) ctx.lineTo(p.x, p.y);
-    ctx.stroke();
-  }
+  for (const line of lines) drawLine(ctx, line.points, line);
   for (const item of images) ctx.drawImage(item.image, item.x, item.y, item.width, item.height);
 }

@@ -1,6 +1,6 @@
 import { PDFDocument, rgb, pushGraphicsState, popGraphicsState, setLineCap,
   setLineJoin, setLineWidth, setStrokingColor, moveTo, lineTo, stroke,
-  LineCapStyle, LineJoinStyle } from "pdf-lib";
+  LineCapStyle, LineJoinStyle, setDashPattern, setGraphicsState } from "pdf-lib";
 import { layoutPage } from "./notesDocument.js";
 
 function color(hex) {
@@ -19,12 +19,21 @@ export async function createNotes(lesson, options, pages, graph, onProgress) {
     const page = pdf.addPage([width, height]);
     page.drawRectangle({ x: 0, y: 0, width, height, color: color(background) });
     page.pushOperators(pushGraphicsState(), setLineCap(LineCapStyle.Round), setLineJoin(LineJoinStyle.Round));
+    let highlightState;
     for (const line of lines) {
+      if (line.opacity || line.dash) page.pushOperators(pushGraphicsState());
+      if (line.opacity) {
+        // All highlights on a page share one PDF stroke-opacity resource.
+        highlightState ??= page.node.newExtGState("Highlight", pdf.context.obj({ Type: "ExtGState", CA: line.opacity }));
+        page.pushOperators(setGraphicsState(highlightState));
+      }
+      if (line.dash) page.pushOperators(setDashPattern(line.dash, 0));
       const first = line.points[0];
       page.pushOperators(setStrokingColor(color(line.color)), setLineWidth(line.weight),
         moveTo(first.x, height - first.y));
       for (const p of line.points) page.pushOperators(lineTo(p.x, height - p.y));
       page.pushOperators(stroke());
+      if (line.opacity || line.dash) page.pushOperators(popGraphicsState());
     }
     page.pushOperators(popGraphicsState());
     for (const item of images) {

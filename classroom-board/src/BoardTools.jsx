@@ -1,22 +1,76 @@
 import { useEffect, useRef, useState } from "react";
 import { boards, inkColor } from "./boardThemes";
+import { activePen, palette, penTypes, strokeStyle } from "./penStyles";
 import Icon from "./BoardIcon";
 import "./BoardTools.css";
 
+const previewMath = "M7 20Q14 11 18 21L21 30Q23 36 29 30M31 16Q27 12 21 22L15 31Q11 36 7 32M33 9Q38 2 42 6C46 11 34 16 32 19L44 18";
+
 // Preview the same paper, grid and pen combination that the canvas will use.
-function Paper({ board, pen, showGrid, sample = false, selected = false }) {
+function Paper({ board, pen, showGrid, sample, selected = false }) {
   return (
     <span className={"paper-preview" + (sample ? " stroke-preview" : "")} aria-hidden="true"
-      style={{ backgroundColor: board.background, color: inkColor(board, pen),
+      style={{ backgroundColor: board.background, color: sample?.color ?? inkColor(board, pen),
         "--paper-line": showGrid ? board.grid : "transparent" }}>
-      <svg viewBox={sample ? "0 0 180 48" : "0 0 52 40"} fill="none" stroke="currentColor"
-        strokeWidth={sample ? 3 : 2.4} strokeLinecap="round" strokeLinejoin="round">
-        {sample
-          ? <path d="M4 35C29 33 51 5 57 8S30 46 45 40 99 1 99 9 66 45 83 38 123 11 125 18 111 38 125 32 148 22 176 26" />
-          : <path d="M7 20Q14 11 18 21L21 30Q23 36 29 30M31 16Q27 12 21 22L15 31Q11 36 7 32M33 9Q38 2 42 6C46 11 34 16 32 19L44 18" />}
+      <svg viewBox={sample ? "0 0 210 58" : "0 0 52 40"} fill="none" stroke="currentColor"
+        strokeWidth={sample?.weight ?? 2.4} strokeLinecap="round" strokeLinejoin="round"
+        strokeDasharray={sample?.dash?.join(" ")}>
+        {sample?.opacity ? <>
+          <path opacity={sample.opacity} d="M28 35Q110 26 182 27" />
+          <path transform="translate(50 8)" stroke={inkColor(board)} strokeWidth="2.4"
+            d={previewMath + " M56 24L77 23M66 14L67 33M89 17L97 10L96 33M87 34L106 32"} />
+        </> : <path d={sample
+          ? "M18 38C46 36 64 11 72 14S45 48 60 43 112 8 114 15 81 47 98 41 138 15 140 22 126 43 140 36 163 25 192 30"
+          : previewMath} />}
       </svg>
       {selected && <i><Icon name="Check" /></i>}
     </span>
+  );
+}
+
+function PenOptions({ board, pen, showGrid, settings, update, chooseColor }) {
+  const { type, widths } = settings;
+  const current = activePen(pen, settings);
+  const style = strokeStyle(current, board);
+  const { min, max } = penTypes[type];
+  return (
+    <>
+      <Paper board={board} showGrid={showGrid} sample={style} />
+      <div className="pen-types" role="group" aria-label="Pen type">
+        {Object.keys(penTypes).map(name => (
+          <button type="button" key={name} aria-pressed={type === name}
+            onClick={() => update({ ...settings, type: name })}>
+            <svg aria-hidden="true" viewBox="0 0 46 24" fill="none" strokeLinecap="round"
+              stroke={name === "Highlighter" ? "#ffcd40" : "currentColor"}
+              strokeWidth={{ Classic: 2.5, Marker: 6, Highlighter: 11, Dashed: 2.5 }[name]}
+              strokeDasharray={name === "Dashed" ? "5 5" : undefined}>
+              <path d="M6 16Q17 6 24 11T40 8" />
+            </svg>
+            {name}
+          </button>
+        ))}
+      </div>
+      <label className="pen-width">
+        Width
+        <input type="range" min={min} max={max} step="1" value={current.width} aria-label="Pen width"
+          style={{ "--progress": (current.width - min) / (max - min) * 100 + "%" }}
+          aria-valuetext={current.width + " px"}
+          onChange={e => update({ ...settings, widths: { ...widths, [type]: e.target.valueAsNumber } })} />
+        <span>{current.width} px</span>
+      </label>
+      <div className="ink-options" role="group" aria-label="Pen color">
+        {Object.entries(palette(board, type)).map(([name, shade]) => (
+          <button type="button" key={name} aria-label={name + " pen"} title={name}
+            aria-pressed={style.color === shade} onClick={() => chooseColor(name)}>
+            <span className="ink-swatch" style={{ background: shade,
+              color: board === boards.White && type !== "Highlighter" ? "#fff" : "#071d39" }}>
+              {style.color === shade && <Icon name="Check" />}
+            </span>
+            {name}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -30,7 +84,7 @@ function SaveStatus({ status }) {
 }
 
 export default function BoardTools({
-  mode, changeMode, pen, setPen, undo, canUndo, zoom, scale, resetView,
+  mode, changeMode, pen, setPen, penSettings, setPenSettings, undo, canUndo, zoom, scale, resetView,
   theme, setTheme, showGrid, toggleGrid, clearSlide, slide, count, goTo,
   addSlide, sampleCount, exportSamples, reviewSamples, practice, saveStatus, downloadBoard, openFile, exportNotes,
 }) {
@@ -40,7 +94,7 @@ export default function BoardTools({
   const settings = useRef(null);
   const fileInput = useRef(null);
   const board = boards[theme];
-  const color = inkColor(board, pen);
+  const color = strokeStyle(activePen(pen, penSettings), board).color;
 
   useEffect(() => {
     if (!panel) return;
@@ -84,7 +138,7 @@ export default function BoardTools({
           if (opens) setPanel(panel === name ? null : name);
           else finish(action);
         }}>
-        <Icon name={name} />
+        <Icon name={name === "Pen" && penSettings.type !== "Classic" ? penSettings.type : name} />
         <span>{name}</span>
         {name === "Pen" && <i className="pen-dot" style={{ background: color }} />}
       </button>
@@ -118,20 +172,11 @@ export default function BoardTools({
             </button>
           </header>
           {panel === "Pen" && (
-            <>
-              <Paper board={board} pen={pen} showGrid={showGrid} sample />
-              <div className="ink-options" role="group" aria-label="Pen color">
-                {Object.entries(board.ink).map(([name, shade]) => (
-                  <button type="button" key={name} aria-label={name + " pen"} title={name}
-                    aria-pressed={color === shade} onClick={() => finish(() => setPen(name))}>
-                    <span className="ink-swatch" style={{ background: shade, color: theme === "White" ? "#fff" : "#071d39" }}>
-                      {color === shade && <Icon name="Check" />}
-                    </span>
-                    {name}
-                  </button>
-                ))}
-              </div>
-            </>
+            <PenOptions board={board} pen={pen} showGrid={showGrid} settings={penSettings}
+              update={setPenSettings} chooseColor={name => finish(() => {
+                if (penSettings.type === "Highlighter") setPenSettings({ ...penSettings, highlight: name });
+                else setPen(name);
+              })} />
           )}
           {panel === "Zoom" && (
             <div className="tool-row">

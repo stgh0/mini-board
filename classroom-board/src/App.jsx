@@ -3,6 +3,7 @@ import { checkWork } from "./checkWork";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import BoardTools from "./BoardTools";
 import { boards, inkColor } from "./boardThemes";
+import { activePen, defaultPenSettings, drawLine, inkLayers, strokeStyle } from "./penStyles";
 import "./EquationPanel.css";
 import HandwritingReview from "./HandwritingReview";
 import HandwritingPractice from "./HandwritingPractice";
@@ -20,16 +21,6 @@ function inside(p, loop) {
         p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) hit = !hit;
   }
   return hit;
-}
-
-function drawLine(ctx, points, color, width = 3) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.lineCap = ctx.lineJoin = "round";
-  ctx.beginPath();
-  ctx.moveTo(points[0].x, points[0].y);
-  points.forEach((p) => ctx.lineTo(p.x, p.y));
-  ctx.stroke();
 }
 
 // Light grid over the visible part of the board (x0,y0 to x1,y1)
@@ -62,7 +53,7 @@ function toCanvas(strokes) {
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.translate(-left, -top);
-  strokes.forEach((s) => drawLine(ctx, s, "#000"));
+  strokes.forEach((s) => drawLine(ctx, s, strokeStyle(s, boards.White)));
   return c;
 }
 
@@ -424,8 +415,7 @@ export default function App({ storage }) {
   const [slides, setSlides] = useState(initial.slides);
   const [slide, setSlide] = useState(initial.slide);
   const items = slides[slide];
-  const strokes = items.filter(Array.isArray);
-  const equations = items.filter((i) => !Array.isArray(i));
+  const { highlights, strokes, equations } = useMemo(() => inkLayers(items), [items]);
   const [past, setPast] = useState([]);
   const [selected, setSelected] = useState([]);
   const [rec, setRec] = useState(null); // reading state of the selection
@@ -436,6 +426,7 @@ export default function App({ storage }) {
   const [solved, setSolved] = useState(null); // answer for the selection
   const editorRef = useRef(null);
   const [pen, setPen] = useState(initial.pen);
+  const [penSettings, setPenSettings] = useState(initial.penSettings ?? defaultPenSettings);
   const [theme, setTheme] = useState(initial.theme);
   const board = boards[theme];
   const pendingRead = useRef(null);
@@ -447,8 +438,8 @@ export default function App({ storage }) {
   const erasing = useRef(null); // last eraser position
   const [showGrid, setShowGrid] = useState(initial.showGrid);
   const [view, setView] = useState(initial.view);
-  const lesson = useMemo(() => ({ slides, slide, theme, pen, showGrid, view }),
-    [slides, slide, theme, pen, showGrid, view]);
+  const lesson = useMemo(() => ({ slides, slide, theme, pen, penSettings, showGrid, view }),
+    [slides, slide, theme, pen, penSettings, showGrid, view]);
 
   useLayoutEffect(() => {
     storage.update(lesson, setSaveStatus, !!(lastPan.current || erasing.current));
@@ -502,14 +493,17 @@ export default function App({ storage }) {
         (canvas.clientWidth - view.x) / view.scale,
         (canvas.clientHeight - view.y) / view.scale, view.scale, board);
     }
+    const line = current.current;
+    highlights.forEach(s => drawLine(ctx, s, strokeStyle(s, board)));
+    if (line?.penType === "Highlighter") drawLine(ctx, line, strokeStyle(line, board));
     strokes.forEach((s) => {
+      const style = strokeStyle(s, board);
       if (selected.includes(s))
-        drawLine(ctx, s, theme === "White" ? "#1d5fd140" : "#69bcff80", 11);
-      drawLine(ctx, s, inkColor(board, s.pen));
+        drawLine(ctx, s, { color: theme === "White" ? "#1d5fd140" : "#69bcff80", weight: style.weight + 8 });
+      drawLine(ctx, s, style);
     });
-    if (current.current) {
-      if (mode === "write") drawLine(ctx, current.current, inkColor(board, pen));
-      else drawLine(ctx, current.current, "#e07b00", 2);
+    if (line && line.penType !== "Highlighter") {
+      drawLine(ctx, line, mode === "write" ? strokeStyle(line, board) : { color: "#e07b00", weight: 2 });
     }
   }
 
@@ -549,7 +543,7 @@ export default function App({ storage }) {
       const dx = b.x - p.x, dy = b.y - p.y, len = dx * dx + dy * dy;
       return probes.some((q) => {
         const t = len ? Math.max(0, Math.min(1, ((q.x - p.x) * dx + (q.y - p.y) * dy) / len)) : 0;
-        return Math.hypot(q.x - (p.x + t * dx), q.y - (p.y + t * dy)) < r;
+        return Math.hypot(q.x - (p.x + t * dx), q.y - (p.y + t * dy)) < r + (s.width ?? 3) / 2;
       });
     });
     const gone = new Set(equations.filter((q, i) => {
@@ -577,6 +571,7 @@ export default function App({ storage }) {
       return;
     }
     current.current = [position(e)];
+    if (mode === "write") Object.assign(current.current, activePen(pen, penSettings));
     redraw();
   }
 
@@ -608,7 +603,6 @@ export default function App({ storage }) {
     const line = current.current;
     current.current = null;
     if (mode === "write") {
-      line.pen = pen;
       setItems([...items, line]);
     } else {
       // A stroke is selected if most of it lies inside the loop
@@ -634,6 +628,7 @@ export default function App({ storage }) {
     setSlide(snapshot.slide);
     if (snapshot.view) {
       setPen(snapshot.pen);
+      setPenSettings(snapshot.penSettings ?? defaultPenSettings);
       setTheme(snapshot.theme);
       setShowGrid(snapshot.showGrid);
       setView(snapshot.view);
@@ -800,6 +795,7 @@ export default function App({ storage }) {
   return (
     <div className="classroom" style={{ background: board.background, color: inkColor(board) }}>
       <BoardTools mode={mode} changeMode={changeMode} pen={pen} setPen={setPen}
+        penSettings={penSettings} setPenSettings={setPenSettings}
         undo={undo} canUndo={past.length > 0} zoom={zoom} scale={view.scale}
         resetView={() => setView(START_VIEW)}
         saveStatus={saveStatus} downloadBoard={downloadBoard} openFile={openFile} exportNotes={exportNotes}

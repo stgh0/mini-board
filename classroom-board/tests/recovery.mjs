@@ -65,9 +65,16 @@ try {
   };
 
   await click("Pen");
+  await click("Marker");
+  const width = () => page.getByRole("slider", { name: "Pen width" });
+  await width().press("ArrowRight");
   await click("Purple pen");
   await stroke([[95,90],[150,145]]);
   await stroke([[150,90],[95,145]]);
+  await click("Pen");
+  await click("Highlighter");
+  await click("Yellow pen");
+  await stroke([[90,117],[155,117]]);
   await click("Select");
   await stroke([[65,60],[175,60],[175,170],[65,170],[65,60]]);
   await click("Type equation");
@@ -75,13 +82,14 @@ try {
   await click("Confirm sample");
   await click("Replace with neat equation");
   const samples = await page.evaluate(() => localStorage.getItem("board-samples"));
-  assert.ok(samples);
+  assert.equal(JSON.parse(samples)[0].strokes.length, 2, "Exclude the highlight from training samples");
   await click("Slides");
   await click("Add slide");
   await click("Board");
   await click("Green");
   await page.getByRole("switch", { name: "Grid" }).click();
   await click("Pen");
+  await click("Dashed");
   await click("Blue pen");
   await stroke([[150,130],[200,180],[250,130]]);
   await click("Zoom");
@@ -91,7 +99,10 @@ try {
   await saved();
   const expected = await backup();
   assert.equal(expected.format, "mini-board-v1");
-  assert.equal(expected.slides[0][0].original[0].pen, "Purple");
+  assert.equal(expected.slides[0][0].penType, "Highlighter");
+  assert.equal(expected.slides[0][1].original[0].pen, "Purple");
+  assert.equal(expected.slides[0][1].original[0].width, 9);
+  assert.equal(expected.slides[1][0].penType, "Dashed");
   assert.equal(expected.slides[1][0].pen, "Blue");
   assert.equal(expected.view.scale, 1.0625);
   // Zoom 25% around the center of the viewport, then pan by (30, 10).
@@ -104,6 +115,13 @@ try {
 
   await page.reload();
   assert.deepEqual(await backup(), expected);
+  await click("Pen");
+  assert.equal(await button("Dashed").getAttribute("aria-pressed"), "true");
+  await click("Marker");
+  assert.equal(await width().inputValue(), "9");
+  await click("Dashed");
+  await click("Close settings");
+  await saved();
   await page.close();
   page = await open();
   assert.deepEqual(await backup(), expected);

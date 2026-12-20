@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { blankBoard, packBoard, unpackBoard } from "../src/boardDocument.js";
+import { activePen, defaultPenSettings, inkLayers, strokeStyle } from "../src/penStyles.js";
+import { boards } from "../src/boardThemes.js";
 
 function lesson() {
   const ink = [{ x: -4.25, y: 6 }, { x: 2, y: 11 }];
@@ -36,6 +38,12 @@ test("reject other exports and malformed backups before replacing the open board
     b => { b.showGrid = "true"; },
     b => { b.slides[0][0].points = []; },
     b => { b.slides[0][0].pen = null; },
+    b => { b.slides[0][0].penType = "constructor"; b.slides[0][0].width = 4; },
+    b => { b.slides[0][0].penType = "Marker"; b.slides[0][0].width = 999; },
+    b => { b.slides[0][0].penType = "Highlighter"; b.slides[0][0].pen = "Black"; b.slides[0][0].width = 20; },
+    b => { b.penSettings = { ...defaultPenSettings, type: "other" }; },
+    b => { b.penSettings = { ...defaultPenSettings, widths: { Classic: -1 } }; },
+    b => { b.penSettings = { ...defaultPenSettings, highlight: "unknown" }; },
     b => { b.slides[2][0].original[0].points[0].x = NaN; },
     b => { b.slides[2][0].size = -1; },
     b => { b.slides[2][1].latex = {}; },
@@ -44,4 +52,29 @@ test("reject other exports and malformed backups before replacing the open board
     modify(data);
     assert.throws(() => unpackBoard(data), /Mini-Board/);
   }
+});
+
+test("each pen keeps its style and annotations stay out of the reader", () => {
+  const board = lesson();
+  const [legacy] = board.slides[0];
+  assert.deepEqual(strokeStyle(legacy, boards.White), { color: boards.White.ink.Purple, weight: 3 });
+  const settings = { type: "Highlighter", widths: { Marker: 10, Highlighter: 24 }, highlight: "Yellow" };
+  board.penSettings = settings;
+  const ink = type => Object.assign([{ x: 10, y: 10 }, { x: 55, y: 10 }],
+    activePen("Blue", { ...settings, type }));
+  const marker = ink("Marker"), highlight = ink("Highlighter"), dashed = ink("Dashed");
+  board.slides[0].push(marker, highlight, dashed);
+  board.slides[2][0].original.push(marker);
+  const packed = JSON.parse(JSON.stringify(packBoard(board)));
+  assert.equal(packed.slides[0][2].pen, "Green"); // readable by earlier v1 boards
+  assert.equal(packed.slides[0][2].highlight, "Yellow");
+  const restored = unpackBoard(packed);
+  assert.deepEqual(restored, board);
+  const layers = inkLayers(restored.slides[0]);
+  assert.deepEqual(layers.strokes, [legacy, marker, dashed]);
+  assert.deepEqual(layers.highlights, [highlight]);
+  assert.equal(highlight.pen, "Yellow");
+  assert.equal(strokeStyle(highlight, boards.Green).opacity, 0.45);
+  assert.equal(strokeStyle(marker, boards.Black, 1.5).weight, 15);
+  assert.deepEqual(strokeStyle(dashed, boards.White, 2).dash, [18, 14]);
 });

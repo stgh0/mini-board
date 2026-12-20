@@ -1,16 +1,24 @@
 import { boards } from "./boardThemes.js";
+import { defaultPenSettings, palette, penTypes } from "./penStyles.js";
 
 export const START_VIEW = { scale: 0.85, x: 0, y: 0 };
 export const BOARD_FORMAT = "mini-board-v1";
 
 export function blankBoard() {
-  return { slides: [[]], slide: 0, theme: "White", pen: "Black", showGrid: true, view: START_VIEW };
+  return { slides: [[]], slide: 0, theme: "White", pen: "Black", penSettings: defaultPenSettings,
+    showGrid: true, view: START_VIEW };
 }
 
 // The canvas attaches the pen to an array. JSON omits named properties on
 // arrays, so make the pen explicit for both visible and replaced strokes.
 function packStroke(points) {
-  return { pen: points.pen, points };
+  const { pen, penType, width } = points;
+  // Earlier v1 readers reject unknown colors. Give them a visible fallback
+  // for the two new shades and retain the real color for this version.
+  if (penType === "Highlighter" && (pen === "Yellow" || pen === "Pink")) {
+    return { pen: pen === "Yellow" ? "Green" : "Red", highlight: pen, penType, width, points };
+  }
+  return penType === undefined ? { pen, points } : { pen, penType, width, points };
 }
 
 export function packSlide(items) {
@@ -27,6 +35,21 @@ function check(ok) {
 }
 
 const pens = new Set(Object.values(boards).flatMap(board => Object.keys(board.ink)));
+const types = new Set(Object.keys(penTypes));
+const highlights = new Set(Object.keys(palette(boards.White, "Highlighter")));
+
+function checkWidth(type, width) {
+  check(types.has(type) && Number.isInteger(width) &&
+    width >= penTypes[type].min && width <= penTypes[type].max);
+}
+
+function unpackPenSettings(settings) {
+  const { type, widths, highlight } = settings ?? {};
+  check(types.has(type) && highlights.has(highlight) &&
+    widths && typeof widths === "object" && !Array.isArray(widths));
+  for (const [key, value] of Object.entries(widths)) checkWidth(key, value);
+  return { type, widths: { ...widths }, highlight };
+}
 
 function position(point) {
   check(Number.isFinite(point?.x) && Number.isFinite(point.y)
@@ -35,9 +58,18 @@ function position(point) {
 }
 
 function unpackStroke(stroke) {
-  check(pens.has(stroke?.pen) && Array.isArray(stroke.points) && stroke.points.length);
+  check(Array.isArray(stroke?.points) && stroke.points.length);
+  const highlighter = stroke.penType === "Highlighter";
+  const color = highlighter ? stroke.highlight ?? stroke.pen : stroke.pen;
+  check((highlighter ? highlights : pens).has(color));
+  if (stroke.highlight !== undefined) check(highlighter && pens.has(stroke.pen));
   const points = stroke.points.map(position);
-  points.pen = stroke.pen;
+  points.pen = color;
+  if (stroke.penType !== undefined || stroke.width !== undefined) {
+    checkWidth(stroke.penType, stroke.width);
+    points.penType = stroke.penType;
+    points.width = stroke.width;
+  }
   return points;
 }
 
@@ -62,6 +94,8 @@ export function unpackBoard(data) {
   check(Array.isArray(slides) && Number.isInteger(slide) && slide >= 0 && slide < slides.length);
   check(Object.keys(boards).includes(theme) && pens.has(pen) && typeof showGrid === "boolean");
   check(Number.isFinite(view?.scale) && view.scale >= 0.25 && view.scale <= 4);
-  return { slides: slides.map(unpackSlide), slide, theme, pen, showGrid,
+  const board = { slides: slides.map(unpackSlide), slide, theme, pen, showGrid,
     view: { ...position(view), scale: view.scale } };
+  if (data.penSettings !== undefined) board.penSettings = unpackPenSettings(data.penSettings);
+  return board;
 }

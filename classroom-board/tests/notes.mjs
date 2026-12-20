@@ -68,7 +68,8 @@ try {
       { x: -1120, y: -720, size: 44, latex: "x^{2}-5x+6=0" },
       { x: -1120, y: -632, size: 42, latex: "(x-2)(x-3)=0" },
       { x: -1120, y: -544, size: 42, latex: "x=2,\\quad x=3" },
-      { pen: "Blue", points: [{ x: -1120, y: -476 }, { x: -993, y: -478 }, { x: -800, y: -474 }] },
+      { pen: "Green", highlight: "Yellow", penType: "Highlighter", width: 20, points: [{ x: -1120, y: -520 }, { x: -800, y: -520 }] },
+      { pen: "Blue", penType: "Dashed", width: 4, points: [{ x: -1120, y: -476 }, { x: -993, y: -478 }, { x: -800, y: -474 }] },
     ], [{ x: 145, y: 100, size: 36, latex: "y=x^{2}-5x+6" },
       { x: 145, y: 180, size: 32, latex: "x=\\frac{5\\pm\\sqrt{25-24}}{2}" }]],
   };

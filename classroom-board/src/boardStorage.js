@@ -107,7 +107,9 @@ export async function openBoard() {
     if (header.count !== slides.length || !Number.isSafeInteger(header.revision) || header.revision < 1) {
       throw new Error("Incomplete board");
     }
-    return session(db, unpackBoard({ ...header, slides }), header.revision);
+    // Include defaults missing from older lessons in the first change comparison.
+    const initial = { ...blankBoard(), ...unpackBoard({ ...header, slides }) };
+    return session(db, initial, header.revision);
   } catch {
     // Never let a blank fallback replace a board we couldn't read.
     db?.close();
