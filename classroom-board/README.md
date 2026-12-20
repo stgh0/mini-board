@@ -18,13 +18,16 @@ In a second terminal, run `npm ci` once and `npm run dev` in `classroom-board`. 
 
 ## Offline regression tests
 
-Run `npm test` for file validation, scoring, repeated-variable suggestions, practice progress and sample storage tests.
+Run `npm test` for board backup round trips, file validation, scoring, repeated-variable suggestions, practice progress and sample storage tests.
 
 With the built board running and Chrome installed, run from this folder:
 
     npm run test:offline -- http://127.0.0.1:8011
+    npm run test:recovery -- http://127.0.0.1:8011
 
 The check uses a new browser profile, disables caching and blocks requests outside the local origin. It exercises zoom reset, the real recognizer, typesetting, graphing, solving, a simulated read failure and verified sample export. It also checks all ten repository samples and confirms that reviewing a file does not overwrite the device collection. A simulated `xx+1=y` response then exercises both correction choices, practice collection and raw evaluation independently of the installed checkpoint. To test live development, pass the Vite URL instead. Set `BOARD_BROWSER=msedge` to use an installed Edge browser.
+
+The recovery test uses a disposable Chrome profile. It checks reload, close and reopen, original strokes and equations, file import, undo, stale tabs, storage failure and damaged records. In IndexedDB, the `mini-board` database stores the current lesson in the `lesson` object store. Each save updates the revision, settings and changed slides in one transaction. Practice samples remain in local storage under `board-samples`.
 
 ## Train your own recognizer (folder `ml/`)
 

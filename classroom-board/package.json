@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:offline": "node tests/offline.mjs",
-    "test": "node --test tests/handwriting.test.mjs"
+    "test": "node --test tests/handwriting.test.mjs tests/board.test.mjs",
+    "test:recovery": "node tests/recovery.mjs"
   },
   "dependencies": {
     "mathjax": "3.2.2",

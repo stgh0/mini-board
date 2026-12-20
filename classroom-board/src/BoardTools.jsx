@@ -19,6 +19,7 @@ const icons = {
   Previous: "m15 6-6 6 6 6",
   Next: "m9 6 6 6-6 6",
   Export: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
+  Open: "M3 18V5h6l2 3h9v3M3 19l3-8h16l-3 8Z",
   Review: "M5 4h14v16H5zM8 9h8m-8 5 2 2 5-5",
 };
 
@@ -35,11 +36,12 @@ function Icon({ name }) {
 export default function BoardTools({
   mode, changeMode, pen, setPen, undo, canUndo, zoom, scale, resetView,
   theme, setTheme, showGrid, toggleGrid, clearSlide, slide, count, goTo,
-  addSlide, sampleCount, exportSamples, reviewSamples, practice,
+  addSlide, sampleCount, exportSamples, reviewSamples, practice, saveStatus, downloadBoard, openFile,
 }) {
   const [panel, setPanel] = useState(null);
   const tools = useRef(null);
   const trigger = useRef(null);
+  const fileInput = useRef(null);
   const board = boards[theme];
   const color = inkColor(board, pen);
 
@@ -146,6 +148,25 @@ export default function BoardTools({
               </div>
               <button type="button" className="tool-action" role="switch" aria-checked={showGrid}
                 onClick={toggleGrid}><Icon name="Grid" />Grid<i className="grid-switch" /></button>
+              <div className="board-files">
+                <span role="status" className={saveStatus.error ? "save-off" : ""}>
+                  {saveStatus.message || "Autosave paused"}
+                </span>
+                <div>
+                  <button type="button" title="Download a Mini-Board backup" onClick={() => finish(downloadBoard)}>
+                    <Icon name="Export" />Save a copy
+                  </button>
+                  <button type="button" onClick={() => fileInput.current.click()}>
+                    <Icon name="Open" />Open board
+                  </button>
+                </div>
+                <input type="file" ref={fileInput} hidden accept=".json,application/json"
+                  aria-label="Board backup" onChange={e => {
+                    const file = e.target.files[0];
+                    e.target.value = "";
+                    if (file) finish(() => openFile(file));
+                  }} />
+              </div>
               <button type="button" className="tool-action clear-slide" onClick={() => finish(clearSlide)}>
                 <Icon name="Clear" />Clear slide
               </button>

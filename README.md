@@ -53,6 +53,16 @@ When a single line of plain algebra comes back with one repeated letter pair, ch
 3. **Skip** moves an example to the end for this session. Skipping or closing discards the current unsaved ink. Progress counts distinct examples among the 50 with an exact verified label in this browser, including ones confirmed on the board. Reopening starts with the first remaining example.
 4. Choose **Slides → Review handwriting → Run check** to evaluate the saved samples. Use **Export verified** to back up the checked handwriting as `board-samples-v1` JSON. Keep examples used to measure improvements separate from later training data.
 
+## Phase 1.5 · Board autosave and recovery
+
+Mini-Board reopens your last lesson in the same browser profile at the same address. Open **Board** and wait for **Saved on this device** before closing. Autosave covers all slides, the active slide, pen colors, original handwriting behind typed equations, answers placed on the board, background, grid, zoom and pan.
+
+- **Board → Save a copy** downloads a dated `mini-board-v1` JSON backup. Save a copy before clearing a lesson, changing devices or clearing browser data.
+- **Board → Open board** reads a backup and asks before replacing existing work. **Undo** immediately after opening restores the previous lesson. Invalid files leave the open lesson unchanged.
+- If another tab saved a newer board, download the work in this tab before reloading. If a write fails, use **Retry** or download a copy. If the saved lesson cannot be read, the app opens a blank canvas with autosave disabled to protect the stored data.
+
+Opening a lesson does not change the handwriting collection. Use **Slides → Review handwriting → Export verified** for a separate backup of practice samples. Keep both kinds of files private when they contain classroom writing.
+
 ## Project layout
 
 - `classroom-board/src/App.jsx` contains the canvas, selection tools, slides and math controls.
@@ -62,7 +72,7 @@ When a single line of plain algebra comes back with one repeated letter pair, ch
 
 ## Current limits
 
-Slides live in browser memory and disappear on refresh. Export downloads handwriting samples only. Each browser origin has its own sample storage, so changing the port or hostname starts a separate collection. Existing samples remain at the original address. Confirming a sample does not retrain the model.
+Autosave keeps one current board per browser origin. Changing the port or hostname opens separate board and handwriting storage. Undo history, open graphs, uncommitted edits and unfinished practice attempts stay in memory. Clearing browser storage can remove both the saved board and the samples. Confirming a sample does not retrain the model.
 
 MathJax, math.js and Nerdamer ship with the build. Generated solution steps are unavailable. The desktop app still needs a local Python process. Android deployment and synchronization between devices are separate work.
 

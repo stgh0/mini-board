@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import BoardTools from "./BoardTools";
 import { boards, inkColor } from "./boardThemes";
 import "./EquationPanel.css";
 import HandwritingReview from "./HandwritingReview";
 import HandwritingPractice from "./HandwritingPractice";
-import { downloadSamples, loadSamples, readInk, recordedPoints, repeatSuggestion, saveSample, verifiedText } from "./handwriting";
-
-const START_VIEW = { scale: 0.85, x: 0, y: 0 };
+import { downloadJson, downloadSamples, loadSamples, readInk, recordedPoints, repeatSuggestion, saveSample, verifiedText } from "./handwriting";
+import { packBoard, START_VIEW, unpackBoard } from "./boardDocument";
 
 // Is point p inside the loop drawn by the teacher?
 function inside(p, loop) {
@@ -431,29 +430,27 @@ function solveLines(latex) {
   }
 }
 
-export default function App() {
+export default function App({ storage }) {
+  const { initial } = storage;
+  const [saveStatus, setSaveStatus] = useState(storage.status);
   const canvasRef = useRef(null);
   const current = useRef(null); // the line being drawn right now
   const lastPan = useRef(null);
   const [mode, setMode] = useState("write");
   // Each slide holds strokes (arrays of points) and typed equations (objects)
-  const [slides, setSlides] = useState([[]]);
-  const [slide, setSlide] = useState(0);
+  const [slides, setSlides] = useState(initial.slides);
+  const [slide, setSlide] = useState(initial.slide);
   const items = slides[slide];
   const strokes = items.filter(Array.isArray);
   const equations = items.filter((i) => !Array.isArray(i));
-  const [past, setPast] = useState([]); // earlier versions of the slides, for Undo
-  const setItems = (next) => {
-    setPast((p) => [...p.slice(-49), slides]);
-    setSlides(slides.map((s, i) => (i === slide ? next : s)));
-  };
+  const [past, setPast] = useState([]);
   const [selected, setSelected] = useState([]);
   const [rec, setRec] = useState(null); // reading state of the selection
   const [selectedEq, setSelectedEq] = useState(null); // typed equation picked with Select
   const [plot, setPlot] = useState(null); // equation being graphed
   const [solved, setSolved] = useState(null); // answer for the selection
-  const [pen, setPen] = useState("Black");
-  const [theme, setTheme] = useState("White");
+  const [pen, setPen] = useState(initial.pen);
+  const [theme, setTheme] = useState(initial.theme);
   const board = boards[theme];
   const pendingRead = useRef(null);
   const [handwriting, setHandwriting] = useState(null);
@@ -462,8 +459,33 @@ export default function App() {
   });
   const eqRefs = useRef({}); // where typed equations are on screen (for the eraser)
   const erasing = useRef(null); // last eraser position
-  const [showGrid, setShowGrid] = useState(true);
-  const [view, setView] = useState(START_VIEW);
+  const [showGrid, setShowGrid] = useState(initial.showGrid);
+  const [view, setView] = useState(initial.view);
+  const lesson = useMemo(() => ({ slides, slide, theme, pen, showGrid, view }),
+    [slides, slide, theme, pen, showGrid, view]);
+
+  useLayoutEffect(() => {
+    storage.update(lesson, setSaveStatus, !!(lastPan.current || erasing.current));
+  }, [lesson, storage]);
+
+  useEffect(() => {
+    const onHide = () => { if (document.hidden) storage.flush(); };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", storage.flush);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", storage.flush);
+    };
+  }, [storage]);
+
+  function remember(snapshot = { slides, slide }) {
+    setPast(p => [...p.slice(-49), snapshot]);
+  }
+
+  function setItems(next) {
+    remember();
+    setSlides(slides.map((s, i) => (i === slide ? next : s)));
+  }
   const source = selectedEq ? selectedEq.original || [] : selected; // handwriting behind the selection
   const preview = useMemo(
     () => (source.length ? toCanvas(source).toDataURL("image/png") : null),
@@ -509,7 +531,7 @@ export default function App() {
     redraw();
     window.addEventListener("resize", redraw);
     return () => window.removeEventListener("resize", redraw);
-  });
+  }, [items, view, selected, mode, pen, board, showGrid]);
 
   // A slow response must never be applied to a different selection.
   useEffect(() => () => {
@@ -559,7 +581,7 @@ export default function App() {
     if (!e.isPrimary) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     if (mode === "erase") {
-      setPast((p) => [...p.slice(-49), slides]);
+      remember();
       erasing.current = null;
       eraseTo(e);
       return;
@@ -593,6 +615,7 @@ export default function App() {
     if (mode === "pan" || mode === "erase") {
       lastPan.current = null;
       erasing.current = null;
+      storage.flush();
       return;
     }
     if (!e.isPrimary || !current.current) return;
@@ -620,14 +643,41 @@ export default function App() {
     deselect();
   }
 
-  // Undo goes back to the previous version of the slides
+  function restore(snapshot) {
+    setSlides(snapshot.slides);
+    setSlide(snapshot.slide);
+    if (snapshot.view) {
+      setPen(snapshot.pen);
+      setTheme(snapshot.theme);
+      setShowGrid(snapshot.showGrid);
+      setView(snapshot.view);
+      setPlot(null);
+      setMode("write");
+    }
+    deselect();
+  }
+
+  async function openFile(file) {
+    try {
+      const next = unpackBoard(JSON.parse(await file.text()));
+      if ((slides.length > 1 || items.length) &&
+          !window.confirm("Replace all slides with this backup? You can undo this until you reload.")) return;
+      remember(lesson);
+      restore(next);
+    } catch {
+      window.alert("Could not open this file. Choose a Mini-Board backup. Your slides are unchanged.");
+    }
+  }
+
+  function downloadBoard() {
+    downloadJson(packBoard(lesson), "mini-board-" + new Date().toISOString().slice(0, 10) + ".json");
+  }
+
   function undo() {
     if (!past.length) return;
     const before = past[past.length - 1];
     setPast(past.slice(0, -1));
-    setSlides(before);
-    setSlide(Math.min(slide, before.length - 1));
-    deselect();
+    restore(before);
   }
 
   async function readEquation() {
@@ -736,7 +786,7 @@ export default function App() {
   }
 
   function addSlide() {
-    setPast((p) => [...p.slice(-49), slides]);
+    remember();
     setSlides([...slides, []]);
     setSlide(slides.length);
     deselect();
@@ -753,11 +803,20 @@ export default function App() {
       <BoardTools mode={mode} changeMode={changeMode} pen={pen} setPen={setPen}
         undo={undo} canUndo={past.length > 0} zoom={zoom} scale={view.scale}
         resetView={() => setView(START_VIEW)}
+        saveStatus={saveStatus} downloadBoard={downloadBoard} openFile={openFile}
         theme={theme} setTheme={setTheme} showGrid={showGrid} toggleGrid={() => setShowGrid(!showGrid)}
         clearSlide={() => { setItems([]); deselect(); }}
         slide={slide} count={slides.length} goTo={goTo} addSlide={addSlide}
         sampleCount={sampleCount} exportSamples={exportSamples}
         reviewSamples={() => setHandwriting("review")} practice={() => setHandwriting("practice")} />
+
+      {saveStatus.error && (
+        <div className="save-warning" role="alert">
+          <span>{saveStatus.error}</span>
+          {saveStatus.retry && <button onClick={storage.flush}>Retry</button>}
+          <button onClick={downloadBoard}>Download board</button>
+        </div>
+      )}
 
       {handwriting === "review" && <HandwritingReview Typeset={Typeset} onClose={() => setHandwriting(null)} />}
       {handwriting === "practice" && <HandwritingPractice Typeset={Typeset}

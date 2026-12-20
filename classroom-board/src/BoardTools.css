@@ -149,6 +149,55 @@
   border-radius: 0;
 }
 .clear-slide svg { color: #e32936; }
+.board-files { container-type: inline-size; padding: .75em 0; border-top: 1px solid var(--line); }
+.board-files [role=status] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: #35536b;
+}
+.board-files [role=status]::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #16805c;
+}
+.board-files .save-off::before { background: #b24a12; }
+.board-files > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.board-files button, .save-warning button {
+  gap: 6px;
+  background: #eef4fc;
+  color: #124998;
+  font-size: 14px;
+}
+.board-files svg { width: 18px; height: 18px; }
+.save-warning {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: 10px;
+  z-index: 5;
+  width: max-content;
+  max-width: min(550px, 100% - var(--rail-space) - 10px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  background: #fff6e5;
+  color: #813406;
+  box-shadow: 0 3px 15px #0823431c;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.save-warning span { flex: 1 1 200px; }
+.save-warning button { border: 0; padding: 0 10px; min-height: 44px; border-radius: 8px; cursor: pointer; }
+@container (max-width: 260px) {
+  .board-files svg { display: none; }
+}
 .grid-switch {
   margin-left: auto;
   padding: .17em;
@@ -181,6 +230,7 @@
   .board-tool svg { width: 22px; height: 22px; }
   .board-tools { --size: 44px; }
   .tool-panel[data-panel=Zoom] { bottom: 0; }
+  .board-tools .tool-panel[data-panel=Board] { top: 50%; bottom: auto; transform: translateY(-50%); }
 }
 
 @media (max-height: 390px) {
@@ -188,4 +238,10 @@
   .tool-rail { grid-template-columns: 1fr 1fr; padding: 6px; gap: 3px; border-radius: 16px; }
   .board-tools .board-tool { border-radius: 9px; }
   .board-tools .tool-panel[data-panel] { top: 50%; bottom: auto; transform: translateY(-50%); }
+}
+
+@media (max-height: 350px) {
+  .board-tools .tool-action { min-height: 44px; }
+  .board-files { padding-block: 6px; }
+  .board-options { padding-block: 7px; }
 }
