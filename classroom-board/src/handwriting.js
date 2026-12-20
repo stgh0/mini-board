@@ -1,5 +1,10 @@
 const KEY = "board-samples";
 const FORMAT = "board-samples-v1";
+const onDevice = import.meta.env?.MODE === "device";
+export const READ_TIMEOUT = onDevice ? 45000 : 15000;
+export const READ_HELP = onDevice
+  ? "Keep the local board launcher running and use a browser with WebAssembly SIMD support."
+  : "Check that ink-server is running.";
 
 export function validateSamples(file) {
   if (file?.format !== FORMAT || !Array.isArray(file.samples)) {
@@ -90,6 +95,10 @@ export function downloadJson(data, filename) {
 }
 
 export async function readInk(strokes, signal) {
+  if (onDevice) {
+    const { recognize } = await import("./deviceInk");
+    return recognize(strokes, signal);
+  }
   const response = await fetch("/read", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

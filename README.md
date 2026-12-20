@@ -78,6 +78,29 @@ Circle the working for one problem, choose **Read equation** or **Type equation*
 
 For example, `x+5=1` followed by `x=4` flags the second line because the first gives `x=-4`. Tap **Line 2** to select the transcription, edit it and check again. Checking runs on the device and leaves the ink unchanged. A matching solution does not prove that every intermediate operation was valid. Nonlinear equations, variable denominators, large values and unsupported notation are marked as unchecked.
 
+## Phase 1.8 · Portable offline board for Android testing
+
+The portable build is a single Python application archive called `mini-board.pyz`. It is designed for a device with a Python 3 runtime that can run local servers and a modern browser with WebAssembly SIMD, web workers and IndexedDB. This is a prototype for compatible devices. It has been tested in desktop Chrome, including touch-sized viewports. A physical Android board and its school network still need validation.
+
+1. Copy the built `mini-board.pyz` to the target device. In its Python terminal, run `python mini-board.pyz` from the folder containing the file. Keep the process running.
+2. Open [the portable board](http://127.0.0.1:8030/) in a browser on that same device. Assets, model and vocabulary are inside the archive. No laptop or internet is required after setup. The portable build uses a separate browser origin. To move a lesson, use **Board → Save a copy** on the old board and **Board → Open board** here.
+3. Test with internet disconnected. Write and read an equation, solve it, then reload and confirm your slides return. Export a PDF. For QR downloads, connect both devices to the same trusted Wi-Fi, check the network address and keep the Python runtime awake.
+4. Stop the launcher with Ctrl+C after the board reports that it is saved. The archive contains the classroom model and is intended for private testing under the dataset terms.
+
+### Build a device archive
+
+Use the regular Node and Python setup above on the build computer, then install the ONNX exporter and build the device variant.
+
+```sh
+python -m pip install onnx
+cd classroom-board
+npm run build:device
+cd ..
+python -I -S mini-board.pyz
+```
+
+The output file is in the repository root. Run `npm run test:device` in `classroom-board` with the archive running to replay the ten reference samples with desktop recognition requests blocked. Only the builder needs PyTorch and ONNX. On the target, the Python standard library serves local assets and manages QR sessions. A browser worker runs the model locally.
+
 ## Project layout
 
 - `classroom-board/src/App.jsx` contains the canvas, selection tools, slides and math controls.
@@ -89,6 +112,6 @@ For example, `x+5=1` followed by `x=4` flags the second line because the first g
 
 Autosave keeps one current board per browser origin. Changing the port or hostname opens separate board and handwriting storage. Undo history, open graphs, uncommitted edits and unfinished practice attempts stay in memory. Clearing browser storage can remove both the saved board and the samples. Confirming a sample does not retrain the model.
 
-MathJax, math.js and Nerdamer ship with the build. Generated solution steps are unavailable. The desktop app still needs a local Python process. Android deployment and synchronization between devices are separate work.
+MathJax, math.js and Nerdamer ship with the build. Generated solution steps are unavailable. The standard desktop app still uses FastAPI for recognition. The portable build needs Python on the target. A native Android APK and synchronization between devices are separate work.
 
 The included checkpoint is for inference. The training notebook uses MathWriting, identified there as CC BY-NC-SA 4.0. Review the dataset terms before redistribution or commercial use. Keep new classroom handwriting exports private.

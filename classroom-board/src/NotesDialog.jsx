@@ -19,7 +19,7 @@ async function notesRequest(path = "", method = "GET", body, title) {
     return data;
   } catch (e) {
     if (e instanceof SyntaxError || e instanceof TypeError || controller.signal.aborted) {
-      throw new Error("Cannot reach the local sharing service. Check ink-server and try again.");
+      throw new Error("Cannot reach the sharing service. Check the local board server and try again.");
     }
     throw e;
   } finally {

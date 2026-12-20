@@ -7,11 +7,12 @@ from urllib.request import build_opener, ProxyHandler
 
 from fastapi import HTTPException, Request, Response
 import notes
+import notes_core
 
 
 class SharingTest(unittest.TestCase):
     def setUp(self):
-        self.manager = notes.Notes()
+        self.manager = notes.Notes(HTTPException)
         self.addCleanup(self.manager.stop)
         self.http = build_opener(ProxyHandler({}))
 
@@ -26,8 +27,8 @@ class SharingTest(unittest.TestCase):
             with self.assertRaises(HTTPException):
                 check(**invalid)
 
-    @patch.object(notes, "PORT", 0)
-    @patch.object(notes, "LIFETIME", 0.8)
+    @patch.object(notes_core, "PORT", 0)
+    @patch.object(notes_core, "LIFETIME", 0.8)
     def test_expiry_and_rotation(self):
         first = self.manager.start("127.0.0.1", "<example>", b"%PDF-sample%%EOF")
         server = self.manager.server

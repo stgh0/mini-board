@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { compareReading, downloadJson, downloadSamples, loadSamples, readInk, saveSample, validateSamples } from "./handwriting";
+import { compareReading, downloadJson, downloadSamples, loadSamples, readInk, saveSample,
+  validateSamples, READ_HELP, READ_TIMEOUT } from "./handwriting";
 import "./HandwritingReview.css";
 
 function Ink({ strokes }) {
@@ -107,7 +108,7 @@ export default function HandwritingReview({ Typeset, onClose }) {
     const controller = new AbortController();
     run.current = controller;
     for (const { id, strokes, label } of items) {
-      const timer = setTimeout(() => controller.abort("timeout"), 15000);
+      const timer = setTimeout(() => controller.abort("timeout"), READ_TIMEOUT);
       try {
         const { latex, score } = await readInk(strokes, controller.signal);
         if (controller.signal.aborted) break;
@@ -115,7 +116,7 @@ export default function HandwritingReview({ Typeset, onClose }) {
         setResults(previous => [...previous, row]);
       } catch {
         if (!controller.signal.aborted || controller.signal.reason === "timeout") {
-          setError("Check stopped at " + id + ". Make sure the local recognizer is running.");
+          setError("Check stopped at " + id + ". " + READ_HELP);
         }
         break;
       } finally {

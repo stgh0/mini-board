@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright-core";
+
+// The portable build must work without the desktop recognizer or internet.
+const origin = "http://127.0.0.1:8030";
+const browser = await chromium.launch({ channel: process.env.BOARD_BROWSER || "chrome" });
+try {
+  const page = await browser.newPage({ viewport: { width: 1024, height: 768 },
+    hasTouch: true, serviceWorkers: "block" });
+  const issues = [], loaded = new Set();
+  page.on("pageerror", error => issues.push(error.message));
+  page.on("console", message => { if (message.type() === "error") issues.push(message.text()); });
+  await page.context().route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin || url.pathname === "/read") {
+      issues.push(url.href);
+      return route.abort();
+    }
+    loaded.add(url.pathname);
+    return route.continue();
+  });
+  await page.goto(origin);
+  const tap = name => page.getByRole("button", { name, exact: true }).tap();
+  await tap("Slides");
+  await tap("Review handwriting");
+  const data = await readFile(new URL("../../ink-server/data/board-samples-cleaned.json", import.meta.url));
+  await page.locator("input[type=file]").setInputFiles({
+    name: "samples.json", mimeType: "application/json", buffer: data,
+  });
+  await tap("Run check");
+  await page.getByText("10/10 checked").or(page.getByRole("alert")).waitFor({ timeout: 90000 });
+  assert.deepEqual(issues, []);
+  assert.equal(await page.getByRole("alert").count(), 0);
+  assert.ok(loaded.has("/device/ink.onnx"));
+  const download = page.waitForEvent("download");
+  await tap("Save results");
+  const report = JSON.parse(await readFile(await (await download).path(), "utf8"));
+  // These are the bundled checkpoint's raw predictions, including its three errors.
+  const expected = JSON.parse(data).samples.map(s => s.label);
+  expected[5] = "sinx^+crs^{2}x=1";
+  expected[7] = String.raw`|\begin{matrix}2&3\\1&1\end{matrix}|=2-3=1`;
+  expected[8] = String.raw`\sum_{n=1}^{1}n=\frac{n(n+1)}{2}=55`;
+  assert.deepEqual(report.results.map(result => result.prediction), expected);
+  console.log("All 10 device predictions match the desktop model. No /read or external requests.");
+} finally {
+  await browser.close();
+}

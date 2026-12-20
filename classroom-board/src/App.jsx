@@ -7,7 +7,8 @@ import "./EquationPanel.css";
 import HandwritingReview from "./HandwritingReview";
 import HandwritingPractice from "./HandwritingPractice";
 import NotesDialog from "./NotesDialog";
-import { downloadJson, downloadSamples, loadSamples, readInk, recordedPoints, repeatSuggestion, saveSample, verifiedText } from "./handwriting";
+import { downloadJson, downloadSamples, loadSamples, readInk, recordedPoints, repeatSuggestion,
+  saveSample, verifiedText, READ_HELP, READ_TIMEOUT } from "./handwriting";
 import { packBoard, START_VIEW, unpackBoard } from "./boardDocument";
 
 // Is point p inside the loop drawn by the teacher?
@@ -672,7 +673,7 @@ export default function App({ storage }) {
   async function readEquation() {
     const controller = new AbortController();
     pendingRead.current = controller;
-    const timeout = setTimeout(() => controller.abort(), 15000);
+    const timeout = setTimeout(() => controller.abort(), READ_TIMEOUT);
     const previous = rec?.latex;
     setRec({ status: "working" });
     setSolved(null);
@@ -687,7 +688,7 @@ export default function App({ storage }) {
       if (pendingRead.current !== controller) return;
       setRec({ status: "error", latex: previous, message: controller.signal.aborted
         ? "The local recognizer took too long. Try again or type your equation."
-        : "Could not read locally. Check that ink-server is running, or type your equation." });
+        : "Could not read locally. " + READ_HELP + " You can also type the equation." });
     } finally {
       clearTimeout(timeout);
       if (pendingRead.current === controller) pendingRead.current = null;

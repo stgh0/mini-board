@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { loadSamples, readInk, saveSample } from "./handwriting";
+import { loadSamples, readInk, saveSample, READ_HELP, READ_TIMEOUT } from "./handwriting";
 import { prompts, remainingPrompts } from "./practice";
 import "./HandwritingPractice.css";
 
@@ -82,7 +82,7 @@ export default function HandwritingPractice({ Typeset, onSave, onClose }) {
   async function check() {
     const controller = new AbortController();
     pending.current = controller;
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const timer = setTimeout(() => controller.abort(), READ_TIMEOUT);
     setReading(true);
     setPractice({ queue });
     try {
@@ -90,7 +90,7 @@ export default function HandwritingPractice({ Typeset, onSave, onClose }) {
       if (pending.current === controller) setPrediction(latex);
     } catch {
       if (pending.current === controller) {
-        setPractice({ queue, error: "Could not read locally. Check ink-server and try again." });
+        setPractice({ queue, error: "Could not read locally. " + READ_HELP });
       }
     } finally {
       clearTimeout(timer);
