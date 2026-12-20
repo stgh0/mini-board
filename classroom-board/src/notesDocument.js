@@ -37,10 +37,11 @@ function header(width, title, color, label) {
   const ctx = image.getContext("2d");
   ctx.scale(3, 3);
   ctx.fillStyle = color;
-  ctx.font = "600 16px system-ui";
+  const family = getComputedStyle(document.body).fontFamily;
+  ctx.font = "600 16px " + family;
   ctx.fillText(title, 0, 22, width - 118);
   ctx.textAlign = "right";
-  ctx.font = "12px system-ui";
+  ctx.font = "12px " + family;
   ctx.fillText(label, width, 22);
   return { image, x: MARGIN, y: 11, width, height: 34 };
 }

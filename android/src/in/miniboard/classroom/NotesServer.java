@@ -19,7 +19,7 @@ final class NotesServer implements AutoCloseable {
             TimeUnit.SECONDS, new SynchronousQueue<>());
     private final ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1);
     private final ScheduledFuture<?> expiry;
-    private final String title;
+    private final String title, fontCss;
     private byte[] pdf;
     private String path, session;
     private int downloads;
@@ -36,7 +36,7 @@ final class NotesServer implements AutoCloseable {
         }
     }
 
-    NotesServer(InetAddress address, int port, String title, byte[] data,
+    NotesServer(InetAddress address, int port, String title, byte[] data, String fontCss,
                 LongSupplier clock, int seconds) throws IOException {
         if (title.isEmpty() || title.length() > 80 || title.codePoints().anyMatch(Character::isISOControl))
             throw new IllegalArgumentException("Use a title of 1 to 80 characters.");
@@ -46,6 +46,7 @@ final class NotesServer implements AutoCloseable {
                         StandardCharsets.US_ASCII).contains("%%EOF"))
             throw new IllegalArgumentException("Choose a complete PDF up to 25 MB.");
         this.title = title;
+        this.fontCss = fontCss;
         this.pdf = data;
         this.clock = clock;
         deadline = clock.getAsLong() + seconds * 1000L;
@@ -117,7 +118,8 @@ final class NotesServer implements AutoCloseable {
         return "<!doctype html><html lang=en><meta charset=utf-8>"
                 + "<meta name=viewport content='width=device-width, initial-scale=1'>"
                 + "<title>" + safe + " · Mini-Board</title>"
-                + "<style>body{background:#eff5fc;color:#081e3e;font:16px/1.5 system-ui;"
+                + "<style>" + fontCss
+                + "body{background:#eff5fc;color:#081e3e;font:16px/1.5 Inter,system-ui,sans-serif;"
                 + "display:grid;min-height:95vh;place-items:center}main{max-width:390px;width:82%;"
                 + "background:white;padding:24px;border-radius:18px}strong{color:#1d5fd1}h1{overflow-wrap:anywhere;"
                 + "line-height:1.2}a{display:block;text-align:center;padding:14px;color:white;"
@@ -183,7 +185,7 @@ final class NotesServer implements AutoCloseable {
                     : "text/html; charset=utf-8";
             String headers = "HTTP/1.1 200 OK\r\nContent-Type: " + type
                     + "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
-                    + "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'\r\n"
+                    + "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; font-src data:; frame-ancestors 'none'\r\n"
                     + "Referrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: " + content.length + "\r\n\r\n";
             out.write(headers.getBytes(StandardCharsets.US_ASCII));
             out.write(content);

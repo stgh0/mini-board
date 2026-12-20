@@ -64,7 +64,7 @@
 .review-breakdown th:first-child { text-align: left; }
 .review-breakdown tbody th { font-weight: 500; }
 .review-edits { display: flex; flex-wrap: wrap; gap: 4px; }
-.review-edits span { color: #7e390a; background: #fff1dd; border-radius: 5px; padding: 3px 7px; font: 13px/1.4 monospace; overflow-wrap: anywhere; }
+.review-edits span { color: #7e390a; background: #fff1dd; border-radius: 5px; padding: 3px 7px; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
 .review .review-warning { color: #853609; font-size: 13px; }
 .review-picker { margin: 18px 0 10px; }
 .review select { min-width: 0; color: inherit; background: white; border: 1px solid #c6d0de; }
@@ -91,7 +91,8 @@
   background: white;
   color: inherit;
   border: 1px solid #bccadc;
-  font: 16px monospace;
+  font-size: 16px;
+  font-weight: 400;
   cursor: text;
 }
 @media (min-width: 780px) and (max-height: 790px) {

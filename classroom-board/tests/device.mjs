@@ -34,6 +34,9 @@ try {
   const tap = name => page.getByRole("button", { name, exact: true }).tap();
   await tap("Slides");
   await tap("Review handwriting");
+  assert.ok(loaded.has("/assets/inter.css"));
+  assert.ok(await page.evaluate(() => [...document.fonts].some(face =>
+    face.family === "Inter" && face.status === "loaded")));
   const data = await readFile(new URL("../../ink-server/data/board-samples-cleaned.json", import.meta.url));
   await page.locator("input[type=file]").setInputFiles({
     name: "samples.json", mimeType: "application/json", buffer: data,

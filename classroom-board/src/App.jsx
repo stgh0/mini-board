@@ -163,7 +163,7 @@ function drawPlot(canvas, plans, params, R, source = canvas) {
   };
   const raw = R / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
   const step = [1, 2, 5, 10].map((k) => k * mag).find((v) => v >= raw);
-  ctx.font = "11px sans-serif";
+  ctx.font = "11px " + getComputedStyle(document.body).fontFamily;
   ctx.fillStyle = "#667";
   for (let k = Math.ceil(-R / step); k * step <= R; k++) {
     const x = k * step;

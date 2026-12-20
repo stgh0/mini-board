@@ -2,9 +2,13 @@ package in.miniboard.classroom;
 
 import android.net.*;
 import android.os.SystemClock;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.net.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.stream.Collectors;
 import org.json.*;
 
 /** Serial handler for the Android side of the WebMessagePort. */
@@ -110,8 +114,11 @@ final class BoardActions {
         if (notes != null) throw new IllegalArgumentException("Stop the existing share first.");
         InetAddress address = addresses().get(call.getString("address"));
         if (address == null) throw new IllegalArgumentException("Reconnect to the classroom Wi-Fi.");
-        notes = new NotesServer(address, 8765, call.getString("title"), file,
-                SystemClock::elapsedRealtime, 15 * 60);
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                activity.getAssets().open("assets/inter.css"), StandardCharsets.UTF_8))) {
+            notes = new NotesServer(address, 8765, call.getString("title"), file,
+                    reader.lines().collect(Collectors.joining("\n")), SystemClock::elapsedRealtime, 15 * 60);
+        }
         return json(notes.status());
     }
 

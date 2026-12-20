@@ -6,8 +6,11 @@ import secrets
 import socket
 import threading
 import time
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import quote, urlsplit
+from zipimport import zipimporter
 
 MAX_BYTES = 25 * 1024 * 1024
 LIFETIME = 15 * 60
@@ -32,13 +35,26 @@ def lan_addresses():
     return sorted(ip for ip in addresses if any(ipaddress.ip_address(ip) in net for net in NETWORKS))
 
 
+@lru_cache(maxsize=1)
+def student_font():
+    # Inline the board's own font so a phone only requests the two existing URLs.
+    try:
+        if isinstance(__spec__.loader, zipimporter):
+            return __spec__.loader.get_data("board/assets/inter.css").decode()
+        assets = Path(__file__).resolve().parents[1] / "classroom-board/public/assets"
+        return (assets / "inter.css").read_text(encoding="utf-8")
+    except OSError:
+        return ""  # An API-only installation can still share notes.
+
+
 def student_page(title, path, length):
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(title)} · Mini-Board</title>
 <style>
-body{{margin:0;background:#eff5fc;color:#081e3e;font:16px/1.5 system-ui,sans-serif;
+{student_font()}
+body{{margin:0;background:#eff5fc;color:#081e3e;font:16px/1.5 Inter,system-ui,sans-serif;
 display:grid;min-height:100dvh;place-items:center}}
 main{{width:min(84vw,390px);padding:26px 20px;box-sizing:border-box;background:white;
 border-radius:18px;box-shadow:0 4px 20px #08234315}}
@@ -77,7 +93,7 @@ class StudentHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/pdf" if download else "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; font-src data:; frame-ancestors 'none'")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Length", str(len(data)))
         if download:

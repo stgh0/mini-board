@@ -40,6 +40,9 @@ try {
     await page.mouse.up();
   };
   await page.locator("canvas").waitFor();
+  assert.ok(await page.evaluate(() => [...document.fonts].some(face =>
+    face.family === "Inter" && face.status === "loaded")), "Inter should load before drawing");
+  assert.match(await page.locator(".board-tool").first().evaluate(el => getComputedStyle(el).fontFamily), /^Inter\b/);
   // Keyboard entry lands on the active theme and Escape returns to the toolbar.
   const board = page.getByRole("button", { name: "Board", exact: true });
   await board.focus();
@@ -103,6 +106,7 @@ try {
   await click("Plot graph");
   const graph = page.locator("canvas").nth(1);
   await graph.waitFor();
+  assert.match(await graph.evaluate(el => el.getContext("2d").font), /\bInter\b/);
   assert.ok(await graph.evaluate(el => {
     const pixels = el.getContext("2d").getImageData(0, 0, el.width, el.height).data;
     for (let i = 0; i < pixels.length; i += 4) {

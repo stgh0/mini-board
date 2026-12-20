@@ -82,7 +82,7 @@ def build(folder):
     sign(aligned, signed)
     run(align, "-c", "4", signed)
     with ZipFile(signed) as apk:
-        expected = {"classes.dex", "assets/index.html", "assets/device/ink.onnx",
+        expected = {"classes.dex", "assets/index.html", "assets/assets/inter.css", "assets/device/ink.onnx",
                     "assets/device/ort-wasm-simd-threaded.mjs",
                     "assets/device/ort-wasm-simd-threaded.wasm", "assets/device/vocab.json"}
         if not expected.issubset(apk.namelist()) or apk.testzip() is not None:

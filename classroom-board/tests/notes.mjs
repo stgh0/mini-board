@@ -128,6 +128,11 @@ try {
   studentOrigin = new URL(url).origin;
   await student.goto(url);
   await student.getByRole("heading", { name: "Quadratic equations" }).waitFor();
+  assert.ok(await student.evaluate(async () => {
+    await document.fonts.ready;
+    return getComputedStyle(document.body).fontFamily.startsWith("Inter") &&
+      [...document.fonts].some(face => face.family === "Inter" && face.status === "loaded");
+  }), "Student notes should carry their own offline copy of Inter");
   const copy = await download(student, () => student.getByRole("link", { name: /Download PDF/ }).tap());
   const received = await PDFDocument.load(copy);
   assert.equal(received.getPageCount(), 3);
