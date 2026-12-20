@@ -105,6 +105,33 @@ The output file is in the repository root. Run `npm run test:device` in `classro
 
 The standalone Android edition bundles the board and handwriting model, uses Android’s file picker for backups and PDF export, and shares notes over classroom Wi-Fi. There is no separate Python, Node, FastAPI or browser installation on the board. See the [Android setup and test guide](android/README.md).
 
+## Phase 2.1 · Handwriting accuracy
+
+1. On the device used for writing, choose **Slides → Review handwriting**. Use your saved samples or **Open JSON**. Reading a file leaves the device collection untouched. New sample exports preserve the verified flag. Older files have no such marker, so review their labels before treating them as verified.
+2. Choose **Run check**. **Accuracy by topic** shows exact matches, notation differences and token error by the expected expression type. It also shows the totals for verified labels alone. Topics are estimates based on the reference text. One expression belongs to one topic.
+3. Pick a difference type and use **Next difference** to cycle through the matching samples. **Beyond notation** skips spacing and recognized notation variants. **Score ≥ 0.90** finds disagreements with high decoder scores. This threshold helps prioritize review. It cannot tell you whether the model or label is right.
+4. Compare the pen strokes with the two readings. The small edit labels describe differences from the saved transcription. Check the visible writing before confirming. For example, if a teacher wrote `2−3=1`, transcribe that line as written and leave correction to **Check work**. Run the check again after changing or verifying a label.
+5. **Save results** exports `board-check.json`. It preserves the existing `board-check-v1` counts and adds the run time, recognizer, completion flag, verified subset, topic summaries, issue counts and token edits. Stopped runs score only completed readings. Labels and predictions can contain private information even though the report omits ink. **Export verified** is still the separate backup of labels with strokes.
+
+Exact match compares entire LaTeX strings. Token error rate is the sum of token edit distances divided by the number of expected tokens, with math function names normalized as before. The diagnostic comparison additionally recognizes single-character script braces and equivalent determinant delimiters. It never changes the strict score, corrects the equation or retrains the model. Several issues may apply to the same expression.
+
+### Reproduce the validation check
+
+Download the [Google MathWriting 2024 excerpt](https://storage.googleapis.com/mathwriting_data/mathwriting-2024-excerpt.tgz) and follow its [dataset terms](https://github.com/google-research/google-research/tree/master/mathwriting). With the desktop dependencies installed, run this from the repository root.
+
+```sh
+python ink-server/prepare_review.py mathwriting-2024-excerpt.tgz board-samples-mathwriting-valid.json
+```
+
+Open the resulting JSON in **Review handwriting**. This reads only the 100 validation items, preserves stroke order and uses the normalized labels in board notation. Keep these samples separate from training data. The archive, converted examples and reports stay outside Git and the Android package.
+
+| Reference collection | Exact | Notation only | Token errors |
+|---|---:|---:|---:|
+| Ten bundled board labels before manual verification | 7/10 | 0 | 16/168 |
+| MathWriting excerpt, validation split | 40/100 | 7 | 130/1,744 |
+
+These are reference runs with the existing checkpoint. They do not measure a particular classroom's accuracy. Keep a separate verified set from the actual device for that purpose.
+
 ## Project layout
 
 - `classroom-board/src/App.jsx` contains the canvas, selection tools, slides and math controls.

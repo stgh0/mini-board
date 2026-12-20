@@ -53,6 +53,13 @@ try {
   expected[7] = String.raw`|\begin{matrix}2&3\\1&1\end{matrix}|=2-3=1`;
   expected[8] = String.raw`\sum_{n=1}^{1}n=\frac{n(n+1)}{2}=55`;
   assert.deepEqual(report.results.map(result => result.prediction), expected);
+  assert.equal(report.complete, true);
+  assert.equal(report.recognizer, "Portable");
+  assert.equal(report.exactMatches, 7);
+  assert.equal(report.tokenErrors, 16);
+  assert.equal(report.expectedTokens, 168);
+  assert.equal(report.issueCounts.highScore, 3);
+  assert.deepEqual(report.results[7].edits, [{ type: "missing", expected: "-", actual: null }]);
   console.log("All 10 device predictions match the desktop model. No /read or external requests.");
 } finally {
   await browser.close();

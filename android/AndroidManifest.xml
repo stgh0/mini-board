@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="in.miniboard.classroom" android:versionCode="10900" android:versionName="1.9.0">
+    package="in.miniboard.classroom" android:versionCode="20100" android:versionName="2.1.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <!-- Only the temporary, teacher-started PDF listener uses LAN sockets. -->
     <uses-permission android:name="android.permission.INTERNET" />

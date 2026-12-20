@@ -85,9 +85,14 @@ export function saveSample(strokes, label, { requireNew = false } = {}) {
   return items;
 }
 
+export function sampleRecords(items) {
+  return items.map(({ id, label, strokes, verified }) => ({
+    id, label, strokes, ...(verified === true ? { verified: true } : {}),
+  }));
+}
+
 export function downloadSamples(items, filename = "board-samples.json") {
-  const samples = items.map(({ id, label, strokes }) => ({ id, label, strokes }));
-  downloadJson({ format: FORMAT, samples }, filename);
+  downloadJson({ format: FORMAT, samples: sampleRecords(items) }, filename);
 }
 
 export function downloadJson(data, filename) {
@@ -128,23 +133,4 @@ export function repeatSuggestion(latex) {
   return { pair, alternative: latex.replace(pair, pair[0]) };
 }
 
-// Keep in step with inkmodel.normalize_board_label and inkmodel.tokenize.
-function tokens(latex) {
-  return latex.replace(/\\(sin|cos|tan|cot|sec|csc|log|ln|exp|lim)(?![A-Za-z])/g, "$1")
-    .match(/\\[A-Za-z]+|\\.|\S/g) ?? [];
-}
-
-export function compareReading(label, prediction) {
-  const truth = tokens(label);
-  const guess = tokens(prediction);
-  // One row of Levenshtein distances, counting a missing token as one error.
-  let row = Array.from({ length: truth.length + 1 }, (_, j) => j);
-  for (const token of guess) {
-    const next = [row[0] + 1];
-    for (const [j, expected] of truth.entries()) {
-      next.push(Math.min(row[j + 1] + 1, next[j] + 1, row[j] + Number(expected !== token)));
-    }
-    row = next;
-  }
-  return { exact: label === prediction, errors: row[truth.length], total: truth.length };
-}
+export { compareReading } from "./accuracy.js";

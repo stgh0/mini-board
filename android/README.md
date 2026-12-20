@@ -2,7 +2,7 @@
 
 ## Classroom trial
 
-1. Transfer the signed `Mini-Board-1.9.0.apk` by USB or the school's approved device management process. Open it on the board and choose **Install**. On managed devices, the administrator may need to install or approve the app.
+1. Transfer the signed `Mini-Board-2.1.0.apk` by USB or the school's approved device management process. Open it on the board and choose **Install** or **Update**. On managed devices, the administrator may need to install or approve the app.
 2. Open **Mini-Board**. The app runs on the board itself, with no Python setup or login. The minimum Android version is 8.0 (API 26). A recent Android System WebView with JavaScript modules, workers, IndexedDB and WebAssembly SIMD is also needed. Check WebView updates first on older classroom boards.
 3. Test with Wi-Fi disconnected. Write an equation, circle it with **Select**, tap **Read equation**, check the result and solve it. Add a slide, check **Board → Saved on this device**, close and reopen the app. Try **Board → Export PDF & share → Download PDF** and choose a local folder.
 4. For a QR test, connect a phone and the board to the same trusted Wi-Fi with peer access. Tap **Share by QR**. Scan and download from the phone. Regenerate the link and check that the original stops working. Tap **Stop sharing**. The link expires after 15 minutes. Keep the app open during sharing.
@@ -27,7 +27,7 @@ npm ci
 npm run build:apk
 ```
 
-The build generates the model from the repository checkpoint, compiles the Java sources with the Android tools, aligns and signs the APK and verifies its contents and signature. The output is `android/build/Mini-Board-1.9.0.apk`. This is a private test package. The local test signing key and password in `android/.signing/` are excluded from Git. Keep them private and backed up together to sign compatible test updates. Never commit the key or publish the APK with the bundled model without reviewing the dataset terms.
+The build generates the model from the repository checkpoint, compiles the Java sources with the Android tools, aligns and signs the APK and verifies its contents and signature. The output is `android/build/Mini-Board-2.1.0.apk`. This is a private test package. The local test signing key and password in `android/.signing/` are excluded from Git. Keep them private and backed up together to sign compatible test updates. Never commit the key or publish the APK with the bundled model without reviewing the dataset terms.
 
 To test the Java download server on loopback, from the repository root run
 
@@ -35,6 +35,10 @@ To test the Java download server on loopback, from the repository root run
 javac -encoding UTF-8 -d android/build/test android/src/in/miniboard/classroom/NotesServer.java android/tests/NotesServerTest.java
 java -ea -cp android/build/test in.miniboard.classroom.NotesServerTest
 ```
+
+## Phase 2.1 handwriting check
+
+Open **Slides → Review handwriting → Run check**. Expand **Accuracy by topic** and inspect disagreements beside the original ink. Use **Save results** for the report and **Export verified** to back up the actual handwriting. See the [main guide](../README.md) for the public validation sample and score definitions. The recognition weights are unchanged.
 
 ## Phase 1.9 verification
 

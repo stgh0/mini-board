@@ -17,7 +17,7 @@ SIGNING = HERE / ".signing"
 SDK = Path(os.environ.get("ANDROID_HOME", os.environ.get("ANDROID_SDK_ROOT", "")))
 TOOLS = Path(os.environ.get("ANDROID_BUILD_TOOLS", SDK / "build-tools/35.0.0"))
 ANDROID = Path(os.environ.get("ANDROID_JAR", SDK / "platforms/android-35/android.jar"))
-APK = OUT / "Mini-Board-1.9.0.apk"
+APK = OUT / "Mini-Board-2.1.0.apk"
 EXE = ".exe" if os.name == "nt" else ""
 
 

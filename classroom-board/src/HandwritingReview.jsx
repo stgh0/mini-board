@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { compareReading, downloadJson, downloadSamples, loadSamples, readInk, saveSample,
+import { useEffect, useMemo, useRef, useState } from "react";
+import { downloadJson, downloadSamples, loadSamples, readInk, saveSample, sampleRecords,
   validateSamples, READ_HELP, READ_TIMEOUT } from "./handwriting";
+import { android } from "./android";
+import { issueNames, reviewReading, summarize } from "./accuracy";
 import "./HandwritingReview.css";
 
 function Ink({ strokes }) {
@@ -30,6 +32,49 @@ function deviceCollection() {
   catch { return { items: [], error: "Could not load the saved samples. Device data was left unchanged." }; }
 }
 
+const recognizer = android ? "Android" : import.meta.env.MODE === "device" ? "Portable" : "Desktop";
+const percent = rate => rate === null ? "—" : Number((rate * 100).toFixed(1)) + "%";
+
+function Differences({ result }) {
+  if (result.exact) return null;
+  if (result.issues.includes("notation")) {
+    return <p>Only the notation differs. This still counts as a strict mismatch.</p>;
+  }
+  if (result.issues.includes("blank")) return <p>No symbols were read.</p>;
+  return <>
+    {result.issues.includes("lines") && <p>The recognizer split this sample into multiple lines.</p>}
+    <div className="review-edits" aria-label="Differences from the label">
+      {result.edits.slice(0, 6).map(({type, expected, actual}, i) => (
+        <span key={i}>{type === "changed" ? expected + " → " + actual
+          : type === "missing" ? "Missing " + expected
+          : type === "repeated" ? "Repeated " + actual : "Extra " + actual}</span>
+      ))}
+      {result.edits.length > 6 && <span>+{result.edits.length - 6} more in export</span>}
+    </div>
+  </>;
+}
+
+function Breakdown({ stats }) {
+  const v = stats.verified;
+  return <details className="review-breakdown">
+    <summary>Accuracy by topic · {v.checked} verified labels</summary>
+    <p>{v.checked
+      ? "Verified labels only · " + v.exactMatches + "/" + v.checked + " exact (" +
+        percent(v.exactMatchRate) + ") · " + percent(v.tokenErrorRate) + " token error"
+      : "No labels were marked verified at the start of this check."}</p>
+    <table>
+      <thead><tr><th>All labels</th><th>Exact</th><th>Notation only</th><th>Token error</th></tr></thead>
+      <tbody>{stats.topics.map(group => <tr key={group.topic}>
+        <th scope="row">{group.topic}</th>
+        <td>{group.exactMatches}/{group.checked} ({percent(group.exactMatchRate)})</td>
+        <td>{group.notationOnly}</td><td>{percent(group.tokenErrorRate)}</td>
+      </tr>)}</tbody>
+    </table>
+    <p>Exact means the text matches the saved label. Notation only covers differences
+      such as spacing or braces around a power. A sample can appear in several filters.</p>
+  </details>;
+}
+
 export default function HandwritingReview({ Typeset, onClose }) {
   const dialog = useRef(null);
   const fileInput = useRef(null);
@@ -39,15 +84,17 @@ export default function HandwritingReview({ Typeset, onClose }) {
   const [index, setIndex] = useState(0);
   const [draft, setDraft] = useState(null);
   const [results, setResults] = useState([]);
+  const [startedAt, setStartedAt] = useState(null);
+  const [filter, setFilter] = useState("all");
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const sample = items[index];
   const result = results[index];
   const label = draft ?? sample?.label;
-  const verified = items.filter(s => s.verified);
-  const different = results.filter(r => !r.exact).length;
-  const total = results.reduce((n, r) => n + r.total, 0);
-  const errors = results.reduce((n, r) => n + r.errors, 0);
+  const verified = items.filter(s => s.verified === true);
+  const stats = useMemo(() => summarize(results), [results]);
+  const different = stats.checked - stats.exactMatches;
+  const stale = results.some((r, i) => r.label !== items[i].label || r.verified !== (items[i].verified === true));
 
   useEffect(() => {
     const el = dialog.current;
@@ -81,7 +128,7 @@ export default function HandwritingReview({ Typeset, onClose }) {
       if (!samples.length) throw new Error("This file contains no samples.");
       changeCollection({
         file: input.name,
-        items: samples.map(({ id, label, strokes }) => ({ id, label, strokes })),
+        items: sampleRecords(samples),
       });
     } catch (e) {
       setError(e instanceof SyntaxError ? "This file is not valid JSON." : e.message);
@@ -89,34 +136,47 @@ export default function HandwritingReview({ Typeset, onClose }) {
   }
 
   function select(next) {
-    if (draft !== null && draft !== sample.label && !window.confirm("Discard the unconfirmed edit?")) return;
+    if (draft !== null && draft !== sample.label && !window.confirm("Discard the unconfirmed edit?")) return false;
     setDraft(null);
     setIndex(next);
+    return true;
   }
 
-  function nextDifference() {
-    const next = results.findIndex((r, i) => i > index && !r.exact);
-    select(next < 0 ? results.findIndex(r => !r.exact) : next);
+  function nextDifference(issue, start = index + 1) {
+    const matches = r => !r.exact && (issue === "all" || r.issues.includes(issue));
+    const next = results.findIndex((r, i) => i >= start && matches(r));
+    const target = next < 0 ? results.findIndex(matches) : next;
+    if (target >= 0 && select(target)) setFilter(issue);
+  }
+
+  function saveResults() {
+    downloadJson({
+      format: "board-check-v1", source: file || "This device", recognizer, startedAt,
+      sampleCount: items.length, complete: results.length === items.length,
+      labelsChangedSinceCheck: stale, ...stats, results,
+    }, "board-check.json");
   }
 
   // Take a snapshot of the target text. Editing a transcription after a run
   // must never silently change that run's score.
   async function check() {
     setResults([]);
+    setStartedAt(new Date().toISOString());
+    setFilter("all");
     setError("");
     setRunning(true);
     const controller = new AbortController();
     run.current = controller;
-    for (const { id, strokes, label } of items) {
+    for (const item of items) {
       const timer = setTimeout(() => controller.abort("timeout"), READ_TIMEOUT);
       try {
-        const { latex, score } = await readInk(strokes, controller.signal);
+        const reading = await readInk(item.strokes, controller.signal);
         if (controller.signal.aborted) break;
-        const row = { id, label, prediction: latex, score, ...compareReading(label, latex) };
+        const row = reviewReading(item, reading);
         setResults(previous => [...previous, row]);
       } catch {
         if (!controller.signal.aborted || controller.signal.reason === "timeout") {
-          setError("Check stopped at " + id + ". " + READ_HELP);
+          setError("Check stopped at " + item.id + ". " + READ_HELP);
         }
         break;
       } finally {
@@ -173,25 +233,26 @@ export default function HandwritingReview({ Typeset, onClose }) {
       ) : (
         <>
           {(running || results.length > 0) && (
-            <div className="review-stats">
-              <span role="status">{results.length}/{items.length} checked</span>
-              <b>{results.length - different} exact</b>
-              <button disabled={!different} onClick={nextDifference}>
-                Next difference ({different})
-              </button>
-              {total > 0 && <span>{(100 * errors / total).toFixed(1)}% token error</span>}
-              <button disabled={running || !results.length} onClick={() => downloadJson({
-                format: "board-check-v1",
-                source: file || "This device",
-                sampleCount: items.length,
-                checked: results.length,
-                exactMatches: results.length - different,
-                tokenErrors: errors,
-                expectedTokens: total,
-                tokenErrorRate: total ? errors / total : null,
-                results,
-              }, "board-check.json")}>Save results</button>
-            </div>
+            <section className="review-stats" aria-label="Recognition accuracy">
+              <div className="review-totals">
+                <span role="status">{stats.checked}/{items.length} checked</span>
+                <b>{stats.exactMatches} exact · {percent(stats.exactMatchRate)}</b>
+                <span>{percent(stats.tokenErrorRate)} token error</span>
+                <button disabled={running || !stats.checked} onClick={saveResults}>Save results</button>
+              </div>
+              {!running && results.length < items.length && <p>Partial check. Only completed readings are scored.</p>}
+              {stale && <p className="review-warning">Labels changed. Run check again to update the scores and export.</p>}
+              {different > 0 && <div className="review-filter">
+                <select aria-label="Find differences" value={filter} onChange={e => nextDifference(e.target.value, 0)}>
+                  <option value="all">All differences ({different})</option>
+                  {Object.entries(issueNames).filter(([key]) => stats.issueCounts[key]).map(([key, name]) => (
+                    <option key={key} value={key}>{name} ({stats.issueCounts[key]})</option>
+                  ))}
+                </select>
+                <button onClick={() => nextDifference(filter)}>Next difference</button>
+              </div>}
+              {stats.checked > 0 && <Breakdown stats={stats} />}
+            </section>
           )}
           <div className="review-picker">
             <button disabled={index === 0} onClick={() => select(index - 1)}>Previous</button>
@@ -212,8 +273,10 @@ export default function HandwritingReview({ Typeset, onClose }) {
                     ? <Typeset key={i} latex={line} size={22} /> : "No reading")}
                 </div>
                 <code>{result.prediction}</code>
-                <p>{result.exact ? "Exact match" : "Different from label"}{result.score !== null &&
+                <p>{result.exact ? "Exact match" : "Different from label"}{result.score != null &&
                   " · Model score " + result.score.toFixed(3)}</p>
+                <Differences result={result} />
+                {result.issues.includes("highScore") && <p className="review-warning">High score, different reading. Check the ink and the label.</p>}
                 {result.label !== sample.label && <p>Checked against <code>{result.label}</code>. Run again to update.</p>}
               </> : <p>{running ? "Waiting for the local recognizer…" : "Run a check to compare the saved labels with the local model."}</p>}
             </section>
@@ -223,9 +286,9 @@ export default function HandwritingReview({ Typeset, onClose }) {
               <input aria-label="Written transcription" value={label} maxLength={1024} disabled={running}
                 onChange={e => setDraft(e.target.value === sample.label ? null : e.target.value)} />
               {sample.originalLabel && sample.originalLabel !== sample.label && <p>Original label <code>{sample.originalLabel}</code></p>}
-              <p>Copy what is written, even if the math is wrong.</p>
-              <button className="primary" disabled={running || !label.trim() || (sample.verified && draft === null)}
-                onClick={verify}>{sample.verified && draft === null ? "Verified" : "Verify transcription"}</button>
+              <p>{sample.verified !== true && "Unverified. "}Copy what is written, even if the math is wrong.</p>
+              <button className="primary" disabled={running || !label.trim() || (sample.verified === true && draft === null)}
+                onClick={verify}>{sample.verified === true && draft === null ? "Verified" : "Verify transcription"}</button>
             </section>
           </div>
           <p className="review-note">{file
