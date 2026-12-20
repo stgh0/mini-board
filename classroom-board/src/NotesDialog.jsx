@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { layoutPage, pageList, paintPreview } from "./notesDocument";
+import { android, androidNotes, downloadFile } from "./android";
 import "./NotesDialog.css";
 
 async function notesRequest(path = "", method = "GET", body, title) {
+  if (android) return androidNotes(path, method, body, title);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), body ? 30000 : 6000);
   try {
@@ -157,12 +159,7 @@ export default function NotesDialog({ lesson, graph, onClose }) {
         setActive({ ...info, until: Date.now() + info.remaining * 1000 });
         dialog.current.scrollTop = 0;
       } else {
-        const link = document.createElement("a");
-        const url = URL.createObjectURL(file);
-        link.href = url;
-        link.download = options.title.replace(/[\\/:*?"<>|]/g, "-") + ".pdf";
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 30000);
+        await downloadFile(file, options.title.replace(/[\\/:*?"<>|]/g, "-") + ".pdf");
       }
     } catch (e) {
       setError(e.message || "Could not prepare notes. Try the current slide only.");

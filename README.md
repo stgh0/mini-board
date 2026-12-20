@@ -101,6 +101,10 @@ python -I -S mini-board.pyz
 
 The output file is in the repository root. Run `npm run test:device` in `classroom-board` with the archive running to replay the ten reference samples with desktop recognition requests blocked. Only the builder needs PyTorch and ONNX. On the target, the Python standard library serves local assets and manages QR sessions. A browser worker runs the model locally.
 
+## Phase 1.9 · Mini-Board APK
+
+The standalone Android edition bundles the board and handwriting model, uses Android’s file picker for backups and PDF export, and shares notes over classroom Wi-Fi. There is no separate Python, Node, FastAPI or browser installation on the board. See the [Android setup and test guide](android/README.md).
+
 ## Project layout
 
 - `classroom-board/src/App.jsx` contains the canvas, selection tools, slides and math controls.
@@ -112,6 +116,6 @@ The output file is in the repository root. Run `npm run test:device` in `classro
 
 Autosave keeps one current board per browser origin. Changing the port or hostname opens separate board and handwriting storage. Undo history, open graphs, uncommitted edits and unfinished practice attempts stay in memory. Clearing browser storage can remove both the saved board and the samples. Confirming a sample does not retrain the model.
 
-MathJax, math.js and Nerdamer ship with the build. Generated solution steps are unavailable. The standard desktop app still uses FastAPI for recognition. The portable build needs Python on the target. A native Android APK and synchronization between devices are separate work.
+MathJax, math.js and Nerdamer ship with the build. Generated solution steps are unavailable. The standard desktop app still uses FastAPI for recognition. The portable Python archive needs Python on the target. The APK uses Android System WebView and includes an independent copy of the model. Lessons do not automatically synchronize between devices.
 
 The included checkpoint is for inference. The training notebook uses MathWriting, identified there as CC BY-NC-SA 4.0. Review the dataset terms before redistribution or commercial use. Keep new classroom handwriting exports private.

@@ -1,22 +1,28 @@
 import { env, InferenceSession, Tensor } from "onnxruntime-web/wasm";
 import { splitLines, features, decode } from "./inkFeatures";
 
-const assets = self.location.origin + "/device/";
 env.wasm.numThreads = 1;
-env.wasm.wasmPaths = assets;
-let model;
+let model, weights, vocabulary;
 
-function load() {
-  return Promise.all([
-    InferenceSession.create(assets + "ink.onnx", { executionProviders: ["wasm"] }),
-    fetch(assets + "vocab.json").then(response => response.json()),
-  ]);
-}
-
-self.onmessage = async ({ data: { id, strokes } }) => {
+self.onmessage = async ({ data }) => {
+  if (data.wasm) {
+    // Both paths must be explicit. A blob URL cannot resolve a relative
+    // .wasm path from import.meta.url in the runtime module.
+    env.wasm.wasmPaths = {
+      mjs: URL.createObjectURL(new Blob([data.runtime], { type: "text/javascript" })),
+      wasm: URL.createObjectURL(new Blob([data.wasm], { type: "application/wasm" })),
+    };
+    weights = new Uint8Array(data.model);
+    vocabulary = JSON.parse(new TextDecoder().decode(data.vocabulary));
+    return;
+  }
+  const { id, strokes } = data;
   try {
-    model ??= load();
-    const [session, vocabulary] = await model;
+    model ??= InferenceSession.create(weights, { executionProviders: ["wasm"] }).finally(() => {
+      for (const url of Object.values(env.wasm.wasmPaths)) URL.revokeObjectURL(url);
+      weights = undefined;
+    });
+    const session = await model;
     const results = [];
     for (const line of splitLines(strokes)) {
       const points = features(line);
@@ -31,7 +37,6 @@ self.onmessage = async ({ data: { id, strokes } }) => {
       score: results.length === 1 ? results[0].score : null,
     } });
   } catch (error) {
-    model = null;
     self.postMessage({ id, error: error.message });
   }
 };

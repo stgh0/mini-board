@@ -1,8 +1,12 @@
+import { android, downloadFile } from "./android.js";
+
 const KEY = "board-samples";
 const FORMAT = "board-samples-v1";
 const onDevice = import.meta.env?.MODE === "device";
 export const READ_TIMEOUT = onDevice ? 45000 : 15000;
-export const READ_HELP = onDevice
+export const READ_HELP = android
+  ? "Check for an Android System WebView update and try a shorter selection."
+  : onDevice
   ? "Keep the local board launcher running and use a browser with WebAssembly SIMD support."
   : "Check that ink-server is running.";
 
@@ -87,11 +91,8 @@ export function downloadSamples(items, filename = "board-samples.json") {
 }
 
 export function downloadJson(data, filename) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  const file = new Blob([JSON.stringify(data)], { type: "application/json" });
+  downloadFile(file, filename)?.catch(error => window.alert(error.message));
 }
 
 export async function readInk(strokes, signal) {

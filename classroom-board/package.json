@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:device": "vite build --mode device --outDir dist-device && python -B ../ink-server/package_device.py",
+    "build:apk": "python -B ../android/build.py",
     "preview": "vite preview",
     "test:offline": "node tests/offline.mjs",
     "test": "node --test tests/handwriting.test.mjs tests/board.test.mjs tests/checkWork.test.mjs tests/inkFeatures.test.mjs",
