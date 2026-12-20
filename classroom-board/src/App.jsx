@@ -10,7 +10,7 @@ import HandwritingPractice from "./HandwritingPractice";
 import NotesDialog from "./NotesDialog";
 import { downloadJson, downloadSamples, loadSamples, readInk, recordedPoints, repeatSuggestion,
   saveSample, verifiedText, READ_HELP, READ_TIMEOUT } from "./handwriting";
-import { packBoard, START_VIEW, unpackBoard } from "./boardDocument";
+import { packBoard, START_VIEW, unpackBoard, zoomAt } from "./boardDocument";
 
 // Is point p inside the loop drawn by the teacher?
 function inside(p, loop) {
@@ -438,11 +438,12 @@ export default function App({ storage }) {
   const erasing = useRef(null); // last eraser position
   const [showGrid, setShowGrid] = useState(initial.showGrid);
   const [view, setView] = useState(initial.view);
+  const wheelTimer = useRef(null);
   const lesson = useMemo(() => ({ slides, slide, theme, pen, penSettings, showGrid, view }),
     [slides, slide, theme, pen, penSettings, showGrid, view]);
 
   useLayoutEffect(() => {
-    storage.update(lesson, setSaveStatus, !!(lastPan.current || erasing.current));
+    storage.update(lesson, setSaveStatus, !!(lastPan.current || erasing.current || wheelTimer.current));
   }, [lesson, storage]);
 
   useEffect(() => {
@@ -762,15 +763,39 @@ export default function App({ storage }) {
     deselect();
   }
 
-  // Zoom around the middle of the screen
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    function wheel(event) {
+      const unit = event.deltaMode;
+      if (!event.deltaY) return;
+      event.preventDefault();
+      if (current.current || lastPan.current || erasing.current) return;
+
+      const box = canvas.getBoundingClientRect();
+      const x = event.clientX - box.left, y = event.clientY - box.top;
+      const pixels = event.deltaY * (unit === WheelEvent.DOM_DELTA_LINE ? 32
+        : unit === WheelEvent.DOM_DELTA_PAGE ? box.height : 1);
+      const factor = 1.2 ** Math.max(-3, Math.min(3, -pixels / 100));
+      setView(v => zoomAt(v, factor, x, y));
+
+      // Save one view at the end of a wheel or trackpad gesture.
+      clearTimeout(wheelTimer.current);
+      wheelTimer.current = setTimeout(() => {
+        wheelTimer.current = null;
+        if (!lastPan.current && !erasing.current) storage.flush();
+      }, 150);
+    }
+    canvas.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      canvas.removeEventListener("wheel", wheel);
+      clearTimeout(wheelTimer.current);
+    };
+  }, [storage]);
+
   function zoom(factor) {
     const canvas = canvasRef.current;
     const cx = canvas.clientWidth / 2, cy = canvas.clientHeight / 2;
-    setView((v) => {
-      const scale = Math.min(4, Math.max(0.25, v.scale * factor));
-      const wx = (cx - v.x) / v.scale, wy = (cy - v.y) / v.scale;
-      return { scale, x: cx - wx * scale, y: cy - wy * scale };
-    });
+    setView(v => zoomAt(v, factor, cx, cy));
   }
 
   function goTo(index) {

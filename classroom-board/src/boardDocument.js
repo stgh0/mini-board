@@ -2,7 +2,17 @@ import { boards } from "./boardThemes.js";
 import { defaultPenSettings, palette, penTypes } from "./penStyles.js";
 
 export const START_VIEW = { scale: 0.85, x: 0, y: 0 };
+export const MIN_ZOOM = 0.25;
+export const MAX_ZOOM = 4;
 export const BOARD_FORMAT = "mini-board-v1";
+
+// Keep the same board point under the canvas-relative anchor, even at the limits.
+export function zoomAt(view, factor, x, y) {
+  const scale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.scale * factor));
+  if (scale === view.scale) return view;
+  const ratio = scale / view.scale;
+  return { scale, x: x - (x - view.x) * ratio, y: y - (y - view.y) * ratio };
+}
 
 export function blankBoard() {
   return { slides: [[]], slide: 0, theme: "White", pen: "Black", penSettings: defaultPenSettings,
@@ -93,7 +103,7 @@ export function unpackBoard(data) {
   const { slides, slide, theme, pen, showGrid, view } = data;
   check(Array.isArray(slides) && Number.isInteger(slide) && slide >= 0 && slide < slides.length);
   check(Object.keys(boards).includes(theme) && pens.has(pen) && typeof showGrid === "boolean");
-  check(Number.isFinite(view?.scale) && view.scale >= 0.25 && view.scale <= 4);
+  check(Number.isFinite(view?.scale) && view.scale >= MIN_ZOOM && view.scale <= MAX_ZOOM);
   const board = { slides: slides.map(unpackSlide), slide, theme, pen, showGrid,
     view: { ...position(view), scale: view.scale } };
   if (data.penSettings !== undefined) board.penSettings = unpackPenSettings(data.penSettings);

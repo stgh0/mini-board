@@ -68,6 +68,17 @@ try {
   assert.equal(await zoomValue.innerText(), "106%");
   await reset.click();
   assert.equal(await zoomValue.innerText(), "85%");
+  // Scrolling over the panel leaves the board alone. The wheel works without Ctrl.
+  await page.mouse.wheel(0, -100);
+  await page.mouse.move(240, 180);
+  await page.mouse.wheel(0, -100);
+  await reset.getByText("102%").waitFor();
+  await page.waitForFunction(() => {
+    const t = document.querySelector("canvas").getContext("2d").getTransform();
+    return Math.abs(t.a - 1.02) < 0.001 && Math.abs(t.e + 48) < 0.01 && Math.abs(t.f + 36) < 0.01;
+  });
+  await page.mouse.wheel(0, 100);
+  await reset.getByText("85%").waitFor();
   await click("Close settings");
   await stroke([[170,130],[230,190]]);
   await stroke([[230,130],[170,190]]);

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { boards, inkColor } from "./boardThemes";
+import { MIN_ZOOM, MAX_ZOOM } from "./boardDocument";
 import { activePen, palette, penTypes, strokeStyle } from "./penStyles";
 import Icon from "./BoardIcon";
 import "./BoardTools.css";
@@ -38,7 +39,7 @@ function PenOptions({ board, pen, showGrid, settings, update, chooseColor }) {
       <Paper board={board} showGrid={showGrid} sample={style} />
       <div className="pen-types" role="group" aria-label="Pen type">
         {Object.keys(penTypes).map(name => (
-          <button type="button" key={name} aria-pressed={type === name}
+          <button type="button" key={name} aria-label={name} title={name} aria-pressed={type === name}
             onClick={() => update({ ...settings, type: name })}>
             <svg aria-hidden="true" viewBox="0 0 46 24" fill="none" strokeLinecap="round"
               stroke={name === "Highlighter" ? "#ffcd40" : "currentColor"}
@@ -46,12 +47,10 @@ function PenOptions({ board, pen, showGrid, settings, update, chooseColor }) {
               strokeDasharray={name === "Dashed" ? "5 5" : undefined}>
               <path d="M6 16Q17 6 24 11T40 8" />
             </svg>
-            {name}
           </button>
         ))}
       </div>
       <label className="pen-width">
-        Width
         <input type="range" min={min} max={max} step="1" value={current.width} aria-label="Pen width"
           style={{ "--progress": (current.width - min) / (max - min) * 100 + "%" }}
           aria-valuetext={current.width + " px"}
@@ -66,7 +65,6 @@ function PenOptions({ board, pen, showGrid, settings, update, chooseColor }) {
               color: board === boards.White && type !== "Highlighter" ? "#fff" : "#071d39" }}>
               {style.color === shade && <Icon name="Check" />}
             </span>
-            {name}
           </button>
         ))}
       </div>
@@ -180,27 +178,25 @@ export default function BoardTools({
           )}
           {panel === "Zoom" && (
             <div className="tool-row">
-              <button type="button" aria-label="Zoom out" disabled={scale <= .25}
+              <button type="button" aria-label="Zoom out" disabled={scale <= MIN_ZOOM}
                 onClick={() => zoom(1 / 1.25)}><Icon name="Minus" /></button>
               <button type="button" className="reset-zoom" aria-label="Reset view" aria-describedby="zoom-value"
                 data-initial onClick={resetView}>
                 <strong id="zoom-value" aria-live="polite">{Math.round(scale * 100)}%</strong>
                 <span><Icon name="Reset" />Reset view</span>
               </button>
-              <button type="button" aria-label="Zoom in" disabled={scale >= 4}
+              <button type="button" aria-label="Zoom in" disabled={scale >= MAX_ZOOM}
                 onClick={() => zoom(1.25)}><Icon name="Plus" /></button>
             </div>
           )}
           {panel === "Board" && (
             <div className="board-settings">
               <div className="board-appearance">
-                <h3 id="background-label">Background</h3>
-                <div className="board-options" role="group" aria-labelledby="background-label">
+                <div className="board-options" role="group" aria-label="Background">
                   {Object.entries(boards).map(([name, option]) => (
-                    <button type="button" key={name} aria-pressed={theme === name}
+                    <button type="button" key={name} aria-label={name} title={name} aria-pressed={theme === name}
                       onClick={() => setTheme(name)}>
                       <Paper board={option} showGrid={showGrid} pen={pen} selected={theme === name} />
-                      {name}
                     </button>
                   ))}
                 </div>

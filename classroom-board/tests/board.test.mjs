@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blankBoard, packBoard, unpackBoard } from "../src/boardDocument.js";
+import { blankBoard, packBoard, unpackBoard, zoomAt } from "../src/boardDocument.js";
 import { activePen, defaultPenSettings, inkLayers, strokeStyle } from "../src/penStyles.js";
 import { boards } from "../src/boardThemes.js";
 
@@ -14,6 +14,17 @@ function lesson() {
     theme: "Green", pen: "White", showGrid: false,
   };
 }
+
+test("zoom preserves the point under the cursor after panning and at both limits", () => {
+  const before = lesson().view;
+  for (const [factor, scale] of [[1.2, 1.5], [10, 4], [0.01, 0.25]]) {
+    const after = zoomAt(before, factor, 245, 160);
+    assert.equal(after.scale, scale);
+    assert.ok(Math.abs((245 - after.x) / scale - (245 - before.x) / before.scale) < 1e-8);
+    assert.ok(Math.abs((160 - after.y) / scale - (160 - before.y) / before.scale) < 1e-8);
+    if (factor !== 1.2) assert.equal(zoomAt(after, factor, 5, 6), after);
+  }
+});
 
 test("backups and database records preserve pen identity, original ink, answers and blank slides", () => {
   for (const board of [blankBoard(), lesson()]) {
