@@ -20,6 +20,7 @@ const icons = {
   Next: "m9 6 6 6-6 6",
   Export: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
   Open: "M3 18V5h6l2 3h9v3M3 19l3-8h16l-3 8Z",
+  Notes: "M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4",
   Review: "M5 4h14v16H5zM8 9h8m-8 5 2 2 5-5",
 };
 
@@ -36,7 +37,7 @@ function Icon({ name }) {
 export default function BoardTools({
   mode, changeMode, pen, setPen, undo, canUndo, zoom, scale, resetView,
   theme, setTheme, showGrid, toggleGrid, clearSlide, slide, count, goTo,
-  addSlide, sampleCount, exportSamples, reviewSamples, practice, saveStatus, downloadBoard, openFile,
+  addSlide, sampleCount, exportSamples, reviewSamples, practice, saveStatus, downloadBoard, openFile, exportNotes,
 }) {
   const [panel, setPanel] = useState(null);
   const tools = useRef(null);
@@ -160,6 +161,9 @@ export default function BoardTools({
                     <Icon name="Open" />Open board
                   </button>
                 </div>
+                <button type="button" className="export-notes" onClick={() => finish(exportNotes)}>
+                  <Icon name="Notes" />Export PDF &amp; share
+                </button>
                 <input type="file" ref={fileInput} hidden accept=".json,application/json"
                   aria-label="Board backup" onChange={e => {
                     const file = e.target.files[0];

@@ -29,6 +29,10 @@ The check uses a new browser profile, disables caching and blocks requests outsi
 
 The recovery test uses a disposable Chrome profile. It checks reload, close and reopen, original strokes and equations, file import, undo, stale tabs, storage failure and damaged records. In IndexedDB, the `mini-board` database stores the current lesson in the `lesson` object store. Each save updates the revision, settings and changed slides in one transaction. Practice samples remain in local storage under `board-samples`.
 
+For sharing, use the repository's `ink-server/server.py`. The training notebook's standalone server only supports recognition. Vite proxies both routes to port 8000 by default. Set `BOARD_API` to the local backend URL to use another port. Keep Vite and the teacher API on localhost. Only the temporary download listener needs a classroom address.
+
+Run `python -B ../ink-server/test_notes.py` for teacher access and expiration tests. For an isolated QR check, build the frontend, run `python -B tests/notes_server.py` and run `npm run test:notes` from another terminal. The test only uses loopback, decodes the generated QR, checks the PDF on a separate browser profile, and verifies old links stop working.
+
 ## Train your own recognizer (folder `ml/`)
 
 1. Upload `ml/train_ink_model.ipynb` to Google Colab (Runtime, T4 GPU).

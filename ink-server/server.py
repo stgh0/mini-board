@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import inkmodel
+from notes import router as notes_router
 
 HERE = Path(__file__).resolve().parent
 CHECKPOINT = os.environ.get("INK_MODEL", HERE / "ink_ctc.pt")
@@ -27,6 +28,7 @@ DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 model, vocab = inkmodel.load_checkpoint(CHECKPOINT, DEVICE)
 
 app = FastAPI()
+app.include_router(notes_router)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 

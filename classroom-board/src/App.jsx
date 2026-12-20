@@ -4,6 +4,7 @@ import { boards, inkColor } from "./boardThemes";
 import "./EquationPanel.css";
 import HandwritingReview from "./HandwritingReview";
 import HandwritingPractice from "./HandwritingPractice";
+import NotesDialog from "./NotesDialog";
 import { downloadJson, downloadSamples, loadSamples, readInk, recordedPoints, repeatSuggestion, saveSample, verifiedText } from "./handwriting";
 import { packBoard, START_VIEW, unpackBoard } from "./boardDocument";
 
@@ -167,9 +168,9 @@ function buildPlot(latex) {
   return { kind, code, params };
 }
 
-function drawPlot(canvas, plans, params, R) {
-  const ratio = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth, h = canvas.clientHeight;
+function drawPlot(canvas, plans, params, R, source = canvas) {
+  const w = source.clientWidth, h = source.clientHeight;
+  const ratio = source === canvas ? window.devicePixelRatio || 1 : 1800 / w;
   canvas.width = w * ratio;
   canvas.height = h * ratio;
   const ctx = canvas.getContext("2d");
@@ -257,7 +258,7 @@ function drawPlot(canvas, plans, params, R) {
 const PLOT_COLORS = ["#1d5fd1", "#d1471d", "#1d9a4a", "#8a3fd1", "#c28a00"];
 
 // Floating card with the graph. Drag the top row to move it.
-function Plot({ latex, onClose }) {
+function Plot({ latex, onClose, snapshot }) {
   const canvasRef = useRef(null);
   const dragging = useRef(null);
   const [pos, setPos] = useState({ x: 10, y: 70 });
@@ -273,7 +274,16 @@ function Plot({ latex, onClose }) {
   const [params, setParams] = useState(() =>
     Object.fromEntries(names.map((n) => [n, 1])));
   useEffect(() => {
-    if (good.length) drawPlot(canvasRef.current, good, params, R);
+    if (!good.length) return;
+    drawPlot(canvasRef.current, good, params, R);
+    snapshot.current = () => {
+      const image = document.createElement("canvas");
+      drawPlot(image, good, params, R, canvasRef.current);
+      const legend = good.map(l => l.line);
+      if (names.length) legend.push(names.map(key => key + "=" + params[key]).join(",\\quad "));
+      return { image, latex: legend.join("\n") };
+    };
+    return () => { snapshot.current = null; };
   });
 
   function grab(e) {
@@ -448,6 +458,8 @@ export default function App({ storage }) {
   const [rec, setRec] = useState(null); // reading state of the selection
   const [selectedEq, setSelectedEq] = useState(null); // typed equation picked with Select
   const [plot, setPlot] = useState(null); // equation being graphed
+  const plotSnapshot = useRef(null);
+  const [notes, setNotes] = useState(null);
   const [solved, setSolved] = useState(null); // answer for the selection
   const [pen, setPen] = useState(initial.pen);
   const [theme, setTheme] = useState(initial.theme);
@@ -673,6 +685,10 @@ export default function App({ storage }) {
     downloadJson(packBoard(lesson), "mini-board-" + new Date().toISOString().slice(0, 10) + ".json");
   }
 
+  function exportNotes() {
+    setNotes({ lesson, graph: plotSnapshot.current?.() ?? null });
+  }
+
   function undo() {
     if (!past.length) return;
     const before = past[past.length - 1];
@@ -803,7 +819,7 @@ export default function App({ storage }) {
       <BoardTools mode={mode} changeMode={changeMode} pen={pen} setPen={setPen}
         undo={undo} canUndo={past.length > 0} zoom={zoom} scale={view.scale}
         resetView={() => setView(START_VIEW)}
-        saveStatus={saveStatus} downloadBoard={downloadBoard} openFile={openFile}
+        saveStatus={saveStatus} downloadBoard={downloadBoard} openFile={openFile} exportNotes={exportNotes}
         theme={theme} setTheme={setTheme} showGrid={showGrid} toggleGrid={() => setShowGrid(!showGrid)}
         clearSlide={() => { setItems([]); deselect(); }}
         slide={slide} count={slides.length} goTo={goTo} addSlide={addSlide}
@@ -819,6 +835,7 @@ export default function App({ storage }) {
       )}
 
       {handwriting === "review" && <HandwritingReview Typeset={Typeset} onClose={() => setHandwriting(null)} />}
+      {notes && <NotesDialog {...notes} onClose={() => setNotes(null)} />}
       {handwriting === "practice" && <HandwritingPractice Typeset={Typeset}
         onSave={setSampleCount} onClose={() => setHandwriting(null)} />}
 
@@ -913,7 +930,7 @@ export default function App({ storage }) {
         </section>
       )}
 
-      {plot && <Plot key={plot.latex} latex={plot.latex}
+      {plot && <Plot key={plot.latex} latex={plot.latex} snapshot={plotSnapshot}
         onClose={() => setPlot(null)} />}
     </div>
   );

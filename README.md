@@ -63,6 +63,15 @@ Mini-Board reopens your last lesson in the same browser profile at the same addr
 
 Opening a lesson does not change the handwriting collection. Use **Slides → Review handwriting → Export verified** for a separate backup of practice samples. Keep both kinds of files private when they contain classroom writing.
 
+## Phase 1.6 · PDF notes and offline Wi-Fi sharing
+
+After the one-time install and build, start the local board as above. Use **Board → Export PDF & share** and give the lesson a title. Preview all slides or the current slide on A4 paper. Choose landscape or portrait, white paper or the board colors, and an optional grid. Each slide fits on one page, including ink outside the current view. An open graph can be appended as its own page.
+
+- **Download PDF** works without a network. Strokes stay vector paths. Equations and the graph are embedded as images. The PDF contains the visible lesson content and title. Board backups and handwriting samples remain separate.
+- **Share by QR** needs a trusted classroom network that lets student devices reach the teacher's computer. Internet is unnecessary. Choose the classroom IPv4 address if several appear. Students join the same network, scan and tap **Download PDF**. On networks with client isolation, ask the school network administrator about classroom access to TCP port 8765. Keep the board server on localhost.
+- The PDF stays in RAM for 15 minutes, up to 25 MB. The QR opens a temporary HTTP link. Anyone able to reach the address with the link can download the notes during that time. Use it for material intended for the class. Keep the teacher service running. **Hide QR** leaves sharing active. Reopen the export dialog to see the count, regenerate the code or stop sharing.
+- **Regenerate QR** invalidates the previous link and resets the download count without extending the timer. **Stop sharing** or expiry closes the student listener and releases the PDF. Existing downloads remain on students' devices. The count measures PDF transfers, so one student can count more than once.
+
 ## Project layout
 
 - `classroom-board/src/App.jsx` contains the canvas, selection tools, slides and math controls.
