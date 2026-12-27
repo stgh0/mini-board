@@ -6,14 +6,29 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "build:device": "vite build --mode device --outDir dist-device && python -B ../ink-server/package_device.py",
+    "build:apk": "python -B ../android/build.py",
+    "preview": "vite preview",
+    "test:offline": "node tests/offline.mjs",
+    "test": "node --test tests/handwriting.test.mjs tests/board.test.mjs tests/checkWork.test.mjs tests/inkFeatures.test.mjs",
+    "test:device": "node tests/device.mjs",
+    "test:recovery": "node tests/recovery.mjs",
+    "test:notes": "node tests/notes.mjs"
   },
   "dependencies": {
+    "mathjax": "3.2.2",
+    "mathjs": "11.11.0",
+    "nerdamer": "1.1.13",
+    "onnxruntime-web": "^1.22.0",
+    "pdf-lib": "^1.17.1",
+    "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.1",
+    "jsqr": "^1.4.0",
+    "playwright-core": "1.66.1",
     "vite": "^5.4.0"
   }
 }

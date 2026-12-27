@@ -4,23 +4,25 @@
     # put ink_ctc.pt (from the Colab notebook) and inkmodel.py next to this file
     uvicorn server:app --port 8000
 
-Then, in the board project's index.html, add before the app script:
-
-    <script>window.BOARD_MODEL_URL = "http://localhost:8000/read";</script>
+Run npm ci and npm run build in classroom-board before starting the server
+to serve the offline UI at the same address as the recognition API.
 
 The board sends the circled strokes; the server answers one LaTeX line per
 written line, each with a confidence between 0 and 1.
 """
 import os
+from pathlib import Path
 
 import torch
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import inkmodel
 
-CHECKPOINT = os.environ.get("INK_MODEL", "ink_ctc.pt")
+HERE = Path(__file__).resolve().parent
+CHECKPOINT = os.environ.get("INK_MODEL", HERE / "ink_ctc.pt")
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 model, vocab = inkmodel.load_checkpoint(CHECKPOINT, DEVICE)
 
@@ -40,3 +42,10 @@ def read(ink: Ink):
 @app.get("/health")
 def health():
     return {"ok": True, "tokens": len(vocab)}
+
+
+# Keep the training template usable as an API alone. Mount the compiled UI
+# last so that /read, /health and the API docs take precedence.
+DIST = (HERE.parent if HERE.name == "ml" else HERE.parent / "classroom-board") / "dist"
+if (DIST / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=DIST, html=True), name="board")

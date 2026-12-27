@@ -1,4 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { latexToMath } from "./mathInput";
+import { checkWork } from "./checkWork";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import BoardTools from "./BoardTools";
+import { boards, inkColor } from "./boardThemes";
+import { activePen, defaultPenSettings, drawLine, inkLayers, strokeStyle } from "./penStyles";
+import "./EquationPanel.css";
+import HandwritingReview from "./HandwritingReview";
+import HandwritingPractice from "./HandwritingPractice";
+import NotesDialog from "./NotesDialog";
+import { downloadJson, downloadSamples, loadSamples, readInk, recordedPoints, repeatSuggestion,
+  saveSample, verifiedText, READ_HELP, READ_TIMEOUT } from "./handwriting";
+import { packBoard, START_VIEW, unpackBoard, zoomAt } from "./boardDocument";
 
 // Is point p inside the loop drawn by the teacher?
 function inside(p, loop) {
@@ -11,22 +23,12 @@ function inside(p, loop) {
   return hit;
 }
 
-function drawLine(ctx, points, color, width = 3) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.lineCap = ctx.lineJoin = "round";
-  ctx.beginPath();
-  ctx.moveTo(points[0].x, points[0].y);
-  points.forEach((p) => ctx.lineTo(p.x, p.y));
-  ctx.stroke();
-}
-
 // Light grid over the visible part of the board (x0,y0 to x1,y1)
-function drawGrid(ctx, x0, y0, x1, y1, scale) {
-  const step = 30; // thin line every 30, darker every 150
+function drawGrid(ctx, x0, y0, x1, y1, scale, board) {
+  const step = 38;
   ctx.lineWidth = 1 / scale;
   const line = (ax, ay, bx, by, i) => {
-    ctx.strokeStyle = i % 5 === 0 ? "#cfd6e0" : "#e8ecf1";
+    ctx.strokeStyle = i % 5 === 0 ? board.major : board.grid;
     ctx.beginPath();
     ctx.moveTo(ax, ay);
     ctx.lineTo(bx, by);
@@ -38,7 +40,7 @@ function drawGrid(ctx, x0, y0, x1, y1, scale) {
     line(x0, j * step, x1, j * step, j);
 }
 
-// Crop the selected strokes onto a white canvas (the recognizer reads this)
+// Crop selected strokes for the teacher’s preview. Recognition uses the original points.
 function toCanvas(strokes) {
   const xs = strokes.flat().map((p) => p.x);
   const ys = strokes.flat().map((p) => p.y);
@@ -51,17 +53,20 @@ function toCanvas(strokes) {
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.translate(-left, -top);
-  strokes.forEach((s) => drawLine(ctx, s, "#000"));
+  strokes.forEach((s) => drawLine(ctx, s, strokeStyle(s, boards.White)));
   return c;
 }
 
-// A neat typed equation. MathJax (loaded in index.html) draws it as SVG.
+// A neat typed equation. The local MathJax bundle draws it as SVG.
 function Typeset({ latex, size }) {
   const ref = useRef(null);
   useEffect(() => {
     let cancelled = false;
     const mj = window.MathJax;
-    if (!mj || !mj.startup) return;
+    if (!mj?.startup?.promise) {
+      ref.current.textContent = latex;
+      return;
+    }
     mj.startup.promise.then(() => {
       if (cancelled || !ref.current) return;
       ref.current.textContent = "";
@@ -73,7 +78,7 @@ function Typeset({ latex, size }) {
     });
     return () => { cancelled = true; };
   }, [latex]);
-  return <span ref={ref} style={{ fontSize: size, color: "#111" }} />;
+  return <span ref={ref} style={{ fontSize: size }} />;
 }
 
 // Several lines of working, typed neatly one under the other
@@ -87,36 +92,6 @@ function Steps({ latex, size }) {
       ))}
     </div>
   );
-}
-
-const FUNCS = new Set(["sin", "cos", "tan", "cot", "sec", "csc", "lg", "log",
-  "exp", "asin", "acos", "atan", "sqrt", "nthRoot", "abs", "pi", "e"]);
-
-// Turn LaTeX such as \frac{x^2}{3} into text that math.js understands
-function latexToMath(src) {
-  let t = src.replace(/\\left|\\right/g, "").replace(/−/g, "-")
-    .replace(/\\[,;:! ]/g, " ").replace(/\\(cdot|times)/g, "*").replace(/\\div/g, "/")
-    .replace(/\\pi/g, " pi ").replace(/\\arcsin/g, " asin ")
-    .replace(/\\arccos/g, " acos ").replace(/\\arctan/g, " atan ")
-    .replace(/\\ln/g, " log ").replace(/\\log/g, " lg ")
-    .replace(/\\(sin|cos|tan|cot|sec|csc|exp)/g, " $1 ");
-  for (let i = 0; i < 8; i++) {
-    t = t.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "(($1)/($2))")
-      .replace(/\\sqrt\s*\[([^\]]*)\]\s*\{([^{}]*)\}/g, "nthRoot($2,$1)")
-      .replace(/\\sqrt\s*\{([^{}]*)\}/g, "sqrt($1)")
-      .replace(/\^\s*\{([^{}]*)\}/g, "^($1)");
-  }
-  return t
-    .replace(/[{}]/g, (c) => (c === "{" ? "(" : ")"))
-    .replace(/\|([^|]*)\|/g, "abs($1)")
-    .replace(/(asin|acos|atan|sin|cos|tan|cot|sec|csc|lg|log|exp)(?!\s*\()\s*([a-zA-Z0-9.]+)/g, "$1($2)")
-    .replace(/[a-zA-Z]+/g, (w, i, str) => {
-      if (FUNCS.has(w)) return w;
-      const letters = w.split("").join("*");
-      return /^\s*\(/.test(str.slice(i + w.length)) ? letters + "*" : letters;
-    })
-    .replace(/(^|[^a-zA-Z0-9.])(\d+\.?\d*)\s*\(/g, "$1$2*(")
-    .replace(/\)\s*\(/g, ")*(");
 }
 
 // Work out what kind of graph an equation needs
@@ -157,9 +132,9 @@ function buildPlot(latex) {
   return { kind, code, params };
 }
 
-function drawPlot(canvas, plans, params, R) {
-  const ratio = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth, h = canvas.clientHeight;
+function drawPlot(canvas, plans, params, R, source = canvas) {
+  const w = source.clientWidth, h = source.clientHeight;
+  const ratio = source === canvas ? window.devicePixelRatio || 1 : 1800 / w;
   canvas.width = w * ratio;
   canvas.height = h * ratio;
   const ctx = canvas.getContext("2d");
@@ -179,7 +154,7 @@ function drawPlot(canvas, plans, params, R) {
   };
   const raw = R / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
   const step = [1, 2, 5, 10].map((k) => k * mag).find((v) => v >= raw);
-  ctx.font = "11px sans-serif";
+  ctx.font = "11px " + getComputedStyle(document.body).fontFamily;
   ctx.fillStyle = "#667";
   for (let k = Math.ceil(-R / step); k * step <= R; k++) {
     const x = k * step;
@@ -247,7 +222,7 @@ function drawPlot(canvas, plans, params, R) {
 const PLOT_COLORS = ["#1d5fd1", "#d1471d", "#1d9a4a", "#8a3fd1", "#c28a00"];
 
 // Floating card with the graph. Drag the top row to move it.
-function Plot({ latex, onClose }) {
+function Plot({ latex, onClose, snapshot }) {
   const canvasRef = useRef(null);
   const dragging = useRef(null);
   const [pos, setPos] = useState({ x: 10, y: 70 });
@@ -263,7 +238,16 @@ function Plot({ latex, onClose }) {
   const [params, setParams] = useState(() =>
     Object.fromEntries(names.map((n) => [n, 1])));
   useEffect(() => {
-    if (good.length) drawPlot(canvasRef.current, good, params, R);
+    if (!good.length) return;
+    drawPlot(canvasRef.current, good, params, R);
+    snapshot.current = () => {
+      const image = document.createElement("canvas");
+      drawPlot(image, good, params, R, canvasRef.current);
+      const legend = good.map(l => l.line);
+      if (names.length) legend.push(names.map(key => key + "=" + params[key]).join(",\\quad "));
+      return { image, latex: legend.join("\n") };
+    };
+    return () => { snapshot.current = null; };
   });
 
   function grab(e) {
@@ -287,7 +271,8 @@ function Plot({ latex, onClose }) {
   );
   return (
     <div style={{ position: "absolute", left: pos.x, top: pos.y, zIndex: 5,
-      width: "min(460px, calc(100% - 20px))", boxSizing: "border-box",
+      width: "min(460px, calc(100% - var(--rail-space) - 10px))", boxSizing: "border-box",
+      maxHeight: "calc(100% - 80px)", overflow: "auto",
       padding: 12, background: "#fff", color: "#111", borderRadius: 8,
       border: "1px solid #1d5fd1", boxShadow: "0 4px 16px rgba(0,0,0,0.18)",
       display: "flex", flexDirection: "column", gap: 8 }}>
@@ -330,33 +315,6 @@ function Plot({ latex, onClose }) {
       )}
     </div>
   );
-}
-
-// Clean Claude's answer into one LaTeX line per row
-function cleanLatex(text) {
-  return text.replace(/```(latex)?/g, "").replace(/\$/g, "").split("\n")
-    .map((l) => l.replace(/\\\\\s*$/, "").replace(/&/g, "").trim())
-    .filter(Boolean).join("\n");
-}
-
-// Corrections the teacher makes are kept on this device and shown to
-// Claude as examples of their handwriting on later reads
-const KEY = "board-corrections";
-function loadCorrections() {
-  try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; }
-}
-function dataUrlToBlob(url) {
-  const bytes = atob(url.split(",")[1]);
-  const arr = new Uint8Array(bytes.length);
-  for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
-  return new Blob([arr], { type: "image/png" });
-}
-
-// Handwriting the teacher confirmed (strokes plus the right LaTeX), kept on
-// this device so it can be exported to train a recognizer
-const SAMPLES = "board-samples";
-function loadSamples() {
-  try { return JSON.parse(localStorage.getItem(SAMPLES) || "[]"); } catch { return []; }
 }
 
 // The letters (unknowns) used in a parsed expression
@@ -446,47 +404,74 @@ function solveLines(latex) {
   }
 }
 
-function errorText(code) {
-  if (code === "not_granted") return "Claude access was declined, so the equation cannot be read.";
-  if (code === "rate_limited") return "Too many requests. Wait a moment, then try again.";
-  if (code === "unavailable" || code === "images_unavailable")
-    return "Reading handwriting works only when this page is open in Claude.";
-  return "Something went wrong. Try again.";
-}
-
-export default function App() {
+export default function App({ storage }) {
+  const { initial } = storage;
+  const [saveStatus, setSaveStatus] = useState(storage.status);
   const canvasRef = useRef(null);
   const current = useRef(null); // the line being drawn right now
   const lastPan = useRef(null);
   const [mode, setMode] = useState("write");
   // Each slide holds strokes (arrays of points) and typed equations (objects)
-  const [slides, setSlides] = useState([[]]);
-  const [slide, setSlide] = useState(0);
+  const [slides, setSlides] = useState(initial.slides);
+  const [slide, setSlide] = useState(initial.slide);
   const items = slides[slide];
-  const strokes = items.filter(Array.isArray);
-  const equations = items.filter((i) => !Array.isArray(i));
-  const [past, setPast] = useState([]); // earlier versions of the slides, for Undo
-  const setItems = (next) => {
-    setPast((p) => [...p.slice(-49), slides]);
-    setSlides(slides.map((s, i) => (i === slide ? next : s)));
-  };
+  const { highlights, strokes, equations } = useMemo(() => inkLayers(items), [items]);
+  const [past, setPast] = useState([]);
   const [selected, setSelected] = useState([]);
   const [rec, setRec] = useState(null); // reading state of the selection
   const [selectedEq, setSelectedEq] = useState(null); // typed equation picked with Select
   const [plot, setPlot] = useState(null); // equation being graphed
+  const plotSnapshot = useRef(null);
+  const [notes, setNotes] = useState(null);
   const [solved, setSolved] = useState(null); // answer for the selection
-  const [penColor, setPenColor] = useState("#111");
-  const [learned, setLearned] = useState(() => loadCorrections().length);
-  const [sampleCount, setSampleCount] = useState(() => loadSamples().length);
-  const [canSave, setCanSave] = useState(false); // can this page offer a file download?
+  const editorRef = useRef(null);
+  const [pen, setPen] = useState(initial.pen);
+  const [penSettings, setPenSettings] = useState(initial.penSettings ?? defaultPenSettings);
+  const [theme, setTheme] = useState(initial.theme);
+  const board = boards[theme];
+  const pendingRead = useRef(null);
+  const [handwriting, setHandwriting] = useState(null);
+  const [sampleCount, setSampleCount] = useState(() => {
+    try { return loadSamples().length; } catch { return 0; }
+  });
   const eqRefs = useRef({}); // where typed equations are on screen (for the eraser)
   const erasing = useRef(null); // last eraser position
-  const [showGrid, setShowGrid] = useState(true);
-  const [view, setView] = useState({ scale: 1, x: 0, y: 0 }); // zoom and pan
+  const [showGrid, setShowGrid] = useState(initial.showGrid);
+  const [view, setView] = useState(initial.view);
+  const wheelTimer = useRef(null);
+  const lesson = useMemo(() => ({ slides, slide, theme, pen, penSettings, showGrid, view }),
+    [slides, slide, theme, pen, penSettings, showGrid, view]);
+
+  useLayoutEffect(() => {
+    storage.update(lesson, setSaveStatus, !!(lastPan.current || erasing.current || wheelTimer.current));
+  }, [lesson, storage]);
+
+  useEffect(() => {
+    const onHide = () => { if (document.hidden) storage.flush(); };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", storage.flush);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", storage.flush);
+    };
+  }, [storage]);
+
+  function remember(snapshot = { slides, slide }) {
+    setPast(p => [...p.slice(-49), snapshot]);
+  }
+
+  function setItems(next) {
+    remember();
+    setSlides(slides.map((s, i) => (i === slide ? next : s)));
+  }
   const source = selectedEq ? selectedEq.original || [] : selected; // handwriting behind the selection
   const preview = useMemo(
     () => (source.length ? toCanvas(source).toDataURL("image/png") : null),
     [source]);
+  const savedText = useMemo(() => {
+    if (!selected.length || handwriting || !sampleCount) return null;
+    try { return verifiedText(selected); } catch { return null; }
+  }, [selected, handwriting, sampleCount]);
 
   function deselect() {
     setSelected([]);
@@ -507,16 +492,19 @@ export default function App() {
     if (showGrid) {
       drawGrid(ctx, -view.x / view.scale, -view.y / view.scale,
         (canvas.clientWidth - view.x) / view.scale,
-        (canvas.clientHeight - view.y) / view.scale, view.scale);
+        (canvas.clientHeight - view.y) / view.scale, view.scale, board);
     }
+    const line = current.current;
+    highlights.forEach(s => drawLine(ctx, s, strokeStyle(s, board)));
+    if (line?.penType === "Highlighter") drawLine(ctx, line, strokeStyle(line, board));
     strokes.forEach((s) => {
+      const style = strokeStyle(s, board);
       if (selected.includes(s))
-        drawLine(ctx, s, "rgba(29,95,209,0.25)", 11); // soft blue halo
-      drawLine(ctx, s, s.color || "#111");
+        drawLine(ctx, s, { color: theme === "White" ? "#1d5fd140" : "#69bcff80", weight: style.weight + 8 });
+      drawLine(ctx, s, style);
     });
-    if (current.current) {
-      if (mode === "write") drawLine(ctx, current.current, penColor);
-      else drawLine(ctx, current.current, "#e07b00", 2);
+    if (line && line.penType !== "Highlighter") {
+      drawLine(ctx, line, mode === "write" ? strokeStyle(line, board) : { color: "#e07b00", weight: 2 });
     }
   }
 
@@ -524,14 +512,13 @@ export default function App() {
     redraw();
     window.addEventListener("resize", redraw);
     return () => window.removeEventListener("resize", redraw);
-  });
+  }, [items, view, selected, mode, pen, board, showGrid]);
 
-  useEffect(() => {
-    let on = true;
-    Promise.resolve(window.claude && window.claude.use("downloads"))
-      .then((d) => { if (on && d) setCanSave(true); }).catch(() => {});
-    return () => { on = false; };
-  }, []);
+  // A slow response must never be applied to a different selection.
+  useEffect(() => () => {
+    pendingRead.current?.abort();
+    pendingRead.current = null;
+  }, [selected, selectedEq]);
 
   function position(e) {
     const box = canvasRef.current.getBoundingClientRect();
@@ -557,7 +544,7 @@ export default function App() {
       const dx = b.x - p.x, dy = b.y - p.y, len = dx * dx + dy * dy;
       return probes.some((q) => {
         const t = len ? Math.max(0, Math.min(1, ((q.x - p.x) * dx + (q.y - p.y) * dy) / len)) : 0;
-        return Math.hypot(q.x - (p.x + t * dx), q.y - (p.y + t * dy)) < r;
+        return Math.hypot(q.x - (p.x + t * dx), q.y - (p.y + t * dy)) < r + (s.width ?? 3) / 2;
       });
     });
     const gone = new Set(equations.filter((q, i) => {
@@ -575,7 +562,7 @@ export default function App() {
     if (!e.isPrimary) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     if (mode === "erase") {
-      setPast((p) => [...p.slice(-49), slides]);
+      remember();
       erasing.current = null;
       eraseTo(e);
       return;
@@ -585,6 +572,7 @@ export default function App() {
       return;
     }
     current.current = [position(e)];
+    if (mode === "write") Object.assign(current.current, activePen(pen, penSettings));
     redraw();
   }
 
@@ -609,13 +597,13 @@ export default function App() {
     if (mode === "pan" || mode === "erase") {
       lastPan.current = null;
       erasing.current = null;
+      storage.flush();
       return;
     }
     if (!e.isPrimary || !current.current) return;
     const line = current.current;
     current.current = null;
     if (mode === "write") {
-      line.color = penColor;
       setItems([...items, line]);
     } else {
       // A stroke is selected if most of it lies inside the loop
@@ -624,9 +612,10 @@ export default function App() {
       // With no handwriting inside the loop, pick a typed equation instead
       const eq = picked.length ? null : equations.find(
         (q) => inside({ x: q.x + 4, y: q.y + q.size * 0.6 }, line));
+      setSolved(null);
       setSelected(picked);
       setSelectedEq(eq || null);
-      setRec(eq ? { status: "done", latex: eq.latex, read: eq.latex } : null);
+      setRec(eq ? { status: "done", latex: eq.latex } : null);
     }
   }
 
@@ -635,65 +624,70 @@ export default function App() {
     deselect();
   }
 
-  // Undo goes back to the previous version of the slides
+  function restore(snapshot) {
+    setSlides(snapshot.slides);
+    setSlide(snapshot.slide);
+    if (snapshot.view) {
+      setPen(snapshot.pen);
+      setPenSettings(snapshot.penSettings ?? defaultPenSettings);
+      setTheme(snapshot.theme);
+      setShowGrid(snapshot.showGrid);
+      setView(snapshot.view);
+      setPlot(null);
+      setMode("write");
+    }
+    deselect();
+  }
+
+  async function openFile(file) {
+    try {
+      const next = unpackBoard(JSON.parse(await file.text()));
+      if ((slides.length > 1 || items.length) &&
+          !window.confirm("Replace all slides with this backup? You can undo this until you reload.")) return;
+      remember(lesson);
+      restore(next);
+    } catch {
+      window.alert("Could not open this file. Choose a Mini-Board backup. Your slides are unchanged.");
+    }
+  }
+
+  function downloadBoard() {
+    downloadJson(packBoard(lesson), "mini-board-" + new Date().toISOString().slice(0, 10) + ".json");
+  }
+
+  function exportNotes() {
+    setNotes({ lesson, graph: plotSnapshot.current?.() ?? null });
+  }
+
   function undo() {
     if (!past.length) return;
     const before = past[past.length - 1];
     setPast(past.slice(0, -1));
-    setSlides(before);
-    setSlide(Math.min(slide, before.length - 1));
-    deselect();
+    restore(before);
   }
 
-  // Ask Claude to read the selected handwriting as LaTeX. When retry is true
-  // the first reading was wrong, so Claude is told that and takes more care.
-  // This is the one function to swap for your own recognizer later.
-  async function readEquation(retry) {
-    const previous = retry && rec && rec.latex;
+  async function readEquation() {
+    const controller = new AbortController();
+    pendingRead.current = controller;
+    const timeout = setTimeout(() => controller.abort(), READ_TIMEOUT);
+    const previous = rec?.latex;
     setRec({ status: "working" });
     setSolved(null);
     try {
-      // Your own trained model comes first when a server for it is set up
-      // (see server.py). Tapping Read again asks Claude for a second opinion.
-      if (!retry && window.BOARD_MODEL_URL) {
-        try {
-          const res = await fetch(window.BOARD_MODEL_URL, {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ strokes: source.map((st) => st.map((q) => [q.x, q.y])) }),
-          });
-          const data = await res.json();
-          const own = (data.lines || []).map((l) => l.latex).filter(Boolean).join("\n");
-          if (own) { setRec({ status: "done", latex: own, read: own }); return; }
-        } catch { /* the server is not running: fall back to Claude */ }
-      }
-      const sample = await (window.claude && window.claude.use("sample"));
-      if (!sample) throw { code: "unavailable" };
-      // Earlier corrections go along as examples of this teacher's handwriting
-      const limits = await sample.limits().catch(() => null);
-      const room = limits && limits.images ? limits.images.maxCount - 1 : 0;
-      const keep = Math.max(0, Math.min(4, room));
-      const examples = keep ? loadCorrections().slice(-keep) : [];
-      const target = await new Promise((done) =>
-        toCanvas(source).toBlob(done, "image/png"));
-      const intro = examples.length
-        ? "The first " + examples.length + " image(s) are earlier examples of this teacher's handwriting with the correct LaTeX: " +
-          examples.map((c, i) => "image " + (i + 1) + " is " + c.latex.replace(/\n/g, " ; ")).join(" | ") +
-          ". Learn how this teacher writes. The LAST image is the one to read. "
-        : "";
-      const hint = previous
-        ? ` A first reading, "${previous}", was wrong, so look at the image again carefully and correct it.`
-        : "";
-      const { text } = await sample(
-        intro + "The image shows handwritten maths on one or more lines. When there are several lines, each line is the next step of one piece of working and follows from the line above, so use the neighbouring lines to work out unclear symbols. Common mix-ups: a single closed loop is the digit 0, never the letter o, unless it is clearly part of a word; a single vertical stroke is 1; a letter x is two crossing strokes while a multiplication sign is smaller and sits between numbers; y has a tail below the line; an equals sign is two short horizontal strokes. Reply with only the LaTeX, one row per written line, in order, with no dollar signs, no align environment and no explanation. If you cannot read it, reply with a single question mark." + hint,
-        { images: [...examples.map((c) => dataUrlToBlob(c.img)), target],
-          modelTier: retry ? "default" : "quick", cache: false });
-      const latex = cleanLatex(text);
-      setRec(latex && latex !== "?"
-        ? { status: "done", latex, read: latex }
-        : { status: "error",
-            message: "Could not read this. Try writing it larger or more neatly." });
-    } catch (e) {
-      setRec({ status: "error", message: errorText(e && e.code) });
+      const strokes = source.map(st => st.map(({ x, y }) => [x, y]));
+      const { latex } = await readInk(strokes, controller.signal);
+      if (pendingRead.current !== controller) return;
+      setRec(latex
+        ? { status: "done", latex, suggestion: repeatSuggestion(latex) }
+        : { status: "error", latex: previous, message: "No equation detected. Try circling the writing again." });
+    } catch {
+      if (pendingRead.current !== controller) return;
+      setRec({ status: "error", latex: previous, message: controller.signal.aborted
+        ? "The local recognizer took too long. Try again or type your equation."
+        : "Could not read locally. " + READ_HELP + " You can also type the equation." });
+    } finally {
+      clearTimeout(timeout);
+      if (pendingRead.current === controller) pendingRead.current = null;
     }
   }
 
@@ -701,50 +695,20 @@ export default function App() {
   function keepSample() {
     if (!rec || rec.status !== "done" || !source.length || rec.latex.includes("\n")) return;
     try {
-      const list = loadSamples();
-      const first = source[0][0];
-      const id = source.flat().length + "|" + Math.round(first.x) + "|" + Math.round(first.y);
-      const entry = { id, label: rec.latex,
-        strokes: source.map((st) => st.map((q) => [Math.round(q.x * 10) / 10, Math.round(q.y * 10) / 10])) };
-      const at = list.findIndex((q) => q.id === id);
-      if (at >= 0) list[at] = entry; else list.push(entry);
-      const kept = list.slice(-200);
-      localStorage.setItem(SAMPLES, JSON.stringify(kept));
-      setSampleCount(kept.length);
-    } catch { /* storage full or unavailable: skip */ }
+      setSampleCount(saveSample(recordedPoints(source), rec.latex.trim()).length);
+      setRec({ ...rec, notice: "Sample saved on this device." });
+    } catch (error) {
+      setRec({ ...rec, notice: error instanceof DOMException
+        ? "Could not save the sample. Check browser storage." : error.message });
+    }
   }
 
-  // Save every kept sample as one file for the training notebook
-  async function exportSamples() {
-    const samples = loadSamples().map((q, i) => ({ id: "board-" + i, label: q.label, strokes: q.strokes }));
-    const data = JSON.stringify({ format: "board-samples-v1", samples });
-    try {
-      const downloads = await (window.claude && window.claude.use("downloads"));
-      if (downloads) {
-        await downloads.save({ filename: "board-samples.json", data });
-      } else if (!window.claude) { // running in your own project: plain download
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
-        a.download = "board-samples.json";
-        a.click();
-      }
-    } catch { /* the viewer declined or saving is unavailable */ }
-  }
-
-  // When the teacher fixes a reading, keep the fix as a worked example
-  function saveCorrection() {
-    keepSample();
-    if (!rec || rec.status !== "done" || !rec.read || rec.latex === rec.read || !preview) return;
-    try {
-      const list = loadCorrections().filter((c) => c.latex !== rec.latex);
-      list.push({ img: preview, latex: rec.latex });
-      localStorage.setItem(KEY, JSON.stringify(list.slice(-6)));
-      setLearned(list.slice(-6).length);
-    } catch { /* storage unavailable: skip */ }
+  function exportSamples() {
+    try { downloadSamples(loadSamples()); }
+    catch { setHandwriting("review"); }
   }
 
   function replaceWithTyped() {
-    saveCorrection();
     const pts = selected.flat();
     const left = Math.min(...pts.map((p) => p.x));
     const top = Math.min(...pts.map((p) => p.y));
@@ -760,12 +724,20 @@ export default function App() {
   }
 
   function solveNow() {
-    saveCorrection();
     try {
       setSolved({ status: "done", rows: solveLines(rec.latex) });
     } catch (e) {
       setSolved({ status: "error", message: e.message });
     }
+  }
+
+  function editLine(line) {
+    const element = editorRef.current;
+    const lines = element.value.split("\n");
+    const start = lines.slice(0, line - 1).reduce((length, text) => length + text.length + 1, 0);
+    element.focus();
+    element.setSelectionRange(start, start + lines[line - 1].length);
+    element.scrollIntoView({ block: "nearest" });
   }
 
   // Write the answer on the board, under the selection
@@ -784,40 +756,46 @@ export default function App() {
     deselect();
   }
 
-  // Claude writes the working towards the answer that was already checked
-  async function showSteps() {
-    const answers = solved.rows.filter((r) => r.answer).map((r) => r.answer).join(" ; ");
-    setSolved((v) => ({ ...v, steps: { status: "working" } }));
-    try {
-      const sample = await (window.claude && window.claude.use("sample"));
-      if (!sample) throw { code: "unavailable" };
-      const { text } = await sample(
-        "A teacher is solving this on a board:\n" + rec.latex + "\nThe checked answer is:\n" + answers +
-        "\nWrite the working as LaTeX, one row per step, ending with that answer. No dollar signs, no words outside LaTeX, at most 8 rows.",
-        { modelTier: "default", cache: false });
-      setSolved((v) => ({ ...v, steps: { status: "done", latex: cleanLatex(text) } }));
-    } catch (e) {
-      setSolved((v) => ({ ...v, steps: { status: "error", message: errorText(e && e.code) } }));
-    }
-  }
-
   // Keep edits made to the LaTeX of a typed equation
   function saveEquation() {
-    saveCorrection();
     setItems(items.map((i) =>
       (i === selectedEq ? { ...selectedEq, latex: rec.latex } : i)));
     deselect();
   }
 
-  // Zoom around the middle of the screen
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    function wheel(event) {
+      const unit = event.deltaMode;
+      if (!event.deltaY) return;
+      event.preventDefault();
+      if (current.current || lastPan.current || erasing.current) return;
+
+      const box = canvas.getBoundingClientRect();
+      const x = event.clientX - box.left, y = event.clientY - box.top;
+      const pixels = event.deltaY * (unit === WheelEvent.DOM_DELTA_LINE ? 32
+        : unit === WheelEvent.DOM_DELTA_PAGE ? box.height : 1);
+      const factor = 1.2 ** Math.max(-3, Math.min(3, -pixels / 100));
+      setView(v => zoomAt(v, factor, x, y));
+
+      // Save one view at the end of a wheel or trackpad gesture.
+      clearTimeout(wheelTimer.current);
+      wheelTimer.current = setTimeout(() => {
+        wheelTimer.current = null;
+        if (!lastPan.current && !erasing.current) storage.flush();
+      }, 150);
+    }
+    canvas.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      canvas.removeEventListener("wheel", wheel);
+      clearTimeout(wheelTimer.current);
+    };
+  }, [storage]);
+
   function zoom(factor) {
     const canvas = canvasRef.current;
     const cx = canvas.clientWidth / 2, cy = canvas.clientHeight / 2;
-    setView((v) => {
-      const scale = Math.min(4, Math.max(0.25, v.scale * factor));
-      const wx = (cx - v.x) / v.scale, wy = (cy - v.y) / v.scale;
-      return { scale, x: cx - wx * scale, y: cy - wy * scale };
-    });
+    setView(v => zoomAt(v, factor, cx, cy));
   }
 
   function goTo(index) {
@@ -827,56 +805,43 @@ export default function App() {
   }
 
   function addSlide() {
-    setPast((p) => [...p.slice(-49), slides]);
+    remember();
     setSlides([...slides, []]);
     setSlide(slides.length);
     deselect();
   }
 
   const button = (label, onClick, active) => (
-    <button onClick={onClick} style={{
-      padding: "10px 18px", borderRadius: 6, border: "1px solid #1d5fd1",
-      background: active ? "#1d5fd1" : "#fff",
-      color: active ? "#fff" : "#1d5fd1", fontSize: 16,
-    }}>{label}</button>
+    <button type="button" onClick={onClick} className={active ? "primary" : undefined}>
+      {label}
+    </button>
   );
 
   return (
-    <div style={{ position: "fixed", inset: 0, display: "flex",
-      flexDirection: "column", background: "#fff", color: "#111" }}>
-      <div style={{ display: "flex", gap: 8, padding: 10, flexWrap: "wrap",
-        borderBottom: "1px solid #ddd" }}>
-        {button("Write", () => changeMode("write"), mode === "write")}
-        {[["#111", "Black"], ["#1d5fd1", "Blue"], ["#d1241d", "Red"],
-          ["#1d8a3a", "Green"], ["#7a3fd1", "Purple"]].map(([c, name]) => (
-          <button key={c} aria-label={name + " pen"}
-            onClick={() => { setPenColor(c); changeMode("write"); }}
-            style={{ width: 34, height: 34, borderRadius: 17, background: c,
-              border: "3px solid #fff", cursor: "pointer",
-              boxShadow: penColor === c ? "0 0 0 2px " + c : "none" }} />
-        ))}
-        {button("Erase", () => changeMode("erase"), mode === "erase")}
-        {button("Select", () => changeMode("select"), mode === "select")}
-        {button("Pan", () => changeMode("pan"), mode === "pan")}
-        {button("Undo", undo)}
-        {button("Clear", () => { setItems([]); deselect(); })}
-        {button("Grid", () => setShowGrid(!showGrid), showGrid)}
-        {button("−", () => zoom(1 / 1.25))}
-        {button(`${Math.round(view.scale * 100)}%`,
-          () => setView({ scale: 1, x: 0, y: 0 }))}
-        {button("+", () => zoom(1.25))}
-        {sampleCount > 0 && (canSave || !window.claude) &&
-          button("Export " + sampleCount, exportSamples)}
-        <span style={{ marginLeft: "auto", display: "flex", gap: 8,
-          alignItems: "center" }}>
-          {button("◀", () => goTo(slide - 1))}
-          <span style={{ minWidth: 56, textAlign: "center", fontSize: 16 }}>
-            {slide + 1} / {slides.length}
-          </span>
-          {button("▶", () => goTo(slide + 1))}
-          {button("Add slide", addSlide)}
-        </span>
-      </div>
+    <div className="classroom" style={{ background: board.background, color: inkColor(board) }}>
+      <BoardTools mode={mode} changeMode={changeMode} pen={pen} setPen={setPen}
+        penSettings={penSettings} setPenSettings={setPenSettings}
+        undo={undo} canUndo={past.length > 0} zoom={zoom} scale={view.scale}
+        resetView={() => setView(START_VIEW)}
+        saveStatus={saveStatus} downloadBoard={downloadBoard} openFile={openFile} exportNotes={exportNotes}
+        theme={theme} setTheme={setTheme} showGrid={showGrid} toggleGrid={() => setShowGrid(!showGrid)}
+        clearSlide={() => { setItems([]); deselect(); }}
+        slide={slide} count={slides.length} goTo={goTo} addSlide={addSlide}
+        sampleCount={sampleCount} exportSamples={exportSamples}
+        reviewSamples={() => setHandwriting("review")} practice={() => setHandwriting("practice")} />
+
+      {saveStatus.error && (
+        <div className="save-warning" role="alert">
+          <span>{saveStatus.error}</span>
+          {saveStatus.retry && <button onClick={storage.flush}>Retry</button>}
+          <button onClick={downloadBoard}>Download board</button>
+        </div>
+      )}
+
+      {handwriting === "review" && <HandwritingReview Typeset={Typeset} onClose={() => setHandwriting(null)} />}
+      {notes && <NotesDialog {...notes} onClose={() => setNotes(null)} />}
+      {handwriting === "practice" && <HandwritingPractice Typeset={Typeset}
+        onSave={setSampleCount} onClose={() => setHandwriting(null)} />}
 
       <div style={{ flex: 1, minHeight: 0, position: "relative",
         overflow: "hidden" }}>
@@ -894,7 +859,7 @@ export default function App() {
             <div key={i} ref={(el) => { eqRefs.current[i] = el; }}
               style={{ position: "absolute", left: eq.x,
               top: eq.y, whiteSpace: "nowrap", outlineOffset: 4,
-              outline: eq === selectedEq ? "2px solid #1d5fd1" : "none" }}>
+              outline: eq === selectedEq ? "2px solid #419bff" : "none" }}>
               <Steps latex={eq.latex} size={eq.size} />
             </div>
           ))}
@@ -902,57 +867,66 @@ export default function App() {
       </div>
 
       {(selected.length > 0 || selectedEq) && (
-        <div style={{ position: "absolute", left: 10, bottom: 10, zIndex: 4,
-          width: "min(420px, calc(100% - 20px))", boxSizing: "border-box",
-          padding: 12, background: "#fff", color: "#111", maxHeight: "65vh",
-          overflowY: "auto", border: "1px solid #1d5fd1", borderRadius: 8,
-          display: "flex", flexDirection: "column", gap: 8 }}>
-          {preview && <img src={preview} alt="Selected writing"
-            style={{ display: "block", maxWidth: "100%", maxHeight: 100,
-              alignSelf: "flex-start" }} />}
-          {!rec && button("Read equation", () => readEquation(false), true)}
-          {rec && rec.status === "working" && <div>Reading the equation…</div>}
-          {rec && rec.status === "error" && (
-            <>
-              <div>{rec.message}</div>
-              {button("Try again", () => readEquation(false))}
-            </>
+        <section className="equation-panel" aria-label="Selected equation">
+          {preview && <img src={preview} alt="Selected writing" />}
+          {rec?.status === "working" && <div role="status">Reading locally…</div>}
+          {rec?.status === "error" && <div role="alert">{rec.message}</div>}
+          {(!rec || rec.status === "error") && (
+            <div className="equation-actions">
+              {button(rec ? "Try again" : "Read equation", readEquation, true)}
+              {savedText && button("Use verified text", () => setRec({ status: "done", latex: savedText }))}
+              {button(rec?.latex ? "Resume editing" : "Type equation",
+                () => setRec({ status: "done", latex: rec?.latex || "" }))}
+            </div>
           )}
           {rec && rec.status === "done" && (
             <>
-              <textarea value={rec.latex} aria-label="LaTeX of the equation"
-                rows={Math.max(2, rec.latex.split("\n").length)}
-                onChange={(e) => { setRec({ ...rec, latex: e.target.value }); setSolved(null); }}
-                style={{ fontSize: 16, padding: 8, borderRadius: 6,
-                  border: "1px solid #bbb", color: "#111", background: "#fff",
-                  fontFamily: "inherit", resize: "vertical" }} />
-              <div style={{ overflowX: "auto", padding: "4px 0" }}>
-                <Steps latex={rec.latex} size={28} />
-              </div>
-              <div style={{ fontSize: 14, color: "#555" }}>
-                Each row is one line you wrote. Wrong? Edit it, or read again.
-                {learned > 0 && (
-                  <> Learning from {learned} of your corrections on this device.{" "}
-                    <button onClick={() => {
-                      try { localStorage.removeItem(KEY); } catch { /* ignore */ }
-                      setLearned(0);
-                    }} style={{ border: 0, background: "none", color: "#1d5fd1",
-                      textDecoration: "underline", fontSize: 14, padding: 0 }}>
-                      Forget them
-                    </button>
+              <textarea ref={editorRef} autoFocus={!rec.latex} value={rec.latex} aria-label="LaTeX of the equation"
+                placeholder="Type LaTeX, one line per row"
+                rows={Math.min(6, rec.latex.split("\n").length)}
+                onChange={(e) => { setRec({ status: "done", latex: e.target.value }); setSolved(null); }} />
+              {rec.latex.trim() && (
+                <div className="equation-preview" style={{ overflowX: "auto" }}>
+                  <Steps latex={rec.latex} size={24} />
+                </div>
+              )}
+              <div className="equation-actions">
+                {rec.suggestion ? (
+                  <div className="repeat-choice">
+                    <span>Did you write one {rec.suggestion.pair[0]} or two?</span>
+                    {button("Use " + rec.suggestion.alternative, () =>
+                      setRec({ status: "done", latex: rec.suggestion.alternative }), true)}
+                    {button("Keep " + rec.suggestion.pair, () =>
+                      setRec({ status: "done", latex: rec.latex }))}
+                  </div>
+                ) : rec.latex.trim() && (
+                  <>
+                    {button("Plot graph", () => setPlot({ latex: rec.latex }), true)}
+                    {button("Solve", solveNow, true)}
+                    {button("Check work", () => setSolved({ status: "checked", rows: checkWork(rec.latex, window.math) }))}
+                    {selectedEq
+                      ? button("Save changes", saveEquation)
+                      : button("Replace with neat equation", replaceWithTyped)}
                   </>
                 )}
-              </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {button("Plot graph", () => { saveCorrection(); setPlot({ latex: rec.latex }); }, true)}
-                {button("Solve", solveNow, true)}
-                {selectedEq
-                  ? button("Save changes", saveEquation)
-                  : button("Replace with neat equation", replaceWithTyped)}
-                {source.length > 0 && button("Read again", () => readEquation(true))}
-                {!selectedEq && button("Keep my writing", () => setRec(null))}
+                {source.length > 0 && button("Read again", readEquation)}
+                {!selectedEq && button("Keep my writing", deselect)}
               </div>
             </>
+          )}
+          {solved?.status === "checked" && (
+            <section className="work-check" aria-label="Math check" aria-live="polite">
+              <strong>Math check</strong>
+              {solved.rows.length > 1 && <p>Use a blank line between separate problems.</p>}
+              {solved.rows.map(row => (
+                <div key={row.line} data-result={row.kind}>
+                  <button onClick={() => editLine(row.line)} aria-label={"Edit line " + row.line}>
+                    Line {row.line}
+                  </button>
+                  <span>{row.kind === "issue" && <b>Check this. </b>}{row.message}</span>
+                </div>
+              ))}
+            </section>
           )}
           {solved && solved.status === "error" && (
             <div style={{ color: "#b3261e" }}>{solved.message}</div>
@@ -961,30 +935,21 @@ export default function App() {
             <div style={{ borderTop: "1px solid #ddd", paddingTop: 8, display: "flex",
               flexDirection: "column", gap: 6 }}>
               {solved.rows.map((r, i) => r.answer
-                ? <div key={i} style={{ overflowX: "auto" }}><Typeset latex={r.answer} size={26} /></div>
+                ? <div key={i} style={{ overflowX: "auto" }}><Typeset latex={r.answer} size={23} /></div>
                 : <div key={i} style={{ fontSize: 14, color: "#b3261e" }}>{r.note}</div>)}
-              {solved.rows.some((r) => r.answer) && (
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  {button("Put answer on board", putAnswer)}
-                  {!solved.steps && button("Show steps", showSteps)}
-                </div>
-              )}
-              {solved.steps && solved.steps.status === "working" && <div>Writing the steps…</div>}
-              {solved.steps && solved.steps.status === "error" && <div>{solved.steps.message}</div>}
-              {solved.steps && solved.steps.status === "done" && (
-                <>
-                  <Steps latex={solved.steps.latex} size={22} />
-                  <div style={{ fontSize: 13, color: "#555" }}>
-                    The answer is checked by putting it back into the equation. The steps are written by Claude.
-                  </div>
-                </>
-              )}
+              {solved.rows.some((r) => r.answer) && button("Put answer on board", putAnswer)}
             </div>
           )}
-        </div>
+          {rec?.status === "done" && !rec.suggestion && source.length > 0 && rec.latex.trim() && !rec.latex.includes("\n") && (
+            <div className="sample-action">
+              <span role="status">{rec.notice || "Does the text match your handwriting?"}</span>
+              {button("Confirm sample", keepSample)}
+            </div>
+          )}
+        </section>
       )}
 
-      {plot && <Plot key={plot.latex} latex={plot.latex}
+      {plot && <Plot key={plot.latex} latex={plot.latex} snapshot={plotSnapshot}
         onClose={() => setPlot(null)} />}
     </div>
   );

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-device/
+*.pyz
 .vite/
 __pycache__/
 *.py[cod]
@@ -17,6 +19,8 @@ Thumbs.db
 
 # Keep raw classroom exports, training datasets and extra checkpoints local.
 board-samples*.json
+board-check*.json
+mini-board-????-??-??*.json
 ink-server/data/*
 !ink-server/data/board-samples-cleaned.json
 mathwriting-2024*/
